@@ -23,9 +23,9 @@ namespace openosc::scope {
 // Noise reject (TriggerSettings::reject) is the edge trigger's hysteresis: a candidate starts only once
 // the signal was RejectCodes beyond its starting level, and its return over that level ends it only
 // once the signal goes as far beyond it (a recrossing before then is chatter of the same candidate).
-// A candidate the record cuts (begun before its first point, or still open at its end) is never
-// qualified. A code at the ADC's limit counts as past any level on that side: a clipped pulse is
-// never taken for a runt.
+// A pulse still open at the end of the record cannot qualify. A pulse cut at the start can only
+// qualify for Width when its visible duration proves it exceeds the relevant time limit. A code
+// at the ADC's limit counts as past any level on that side: a clipped pulse is never taken for a runt.
 class TriggerQualifier {
 public:
     // A time limit in points at a rate: T x rate = whole + a fraction (fraction: not a whole number).

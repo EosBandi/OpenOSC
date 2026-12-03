@@ -7,7 +7,7 @@ and pretrigger position. After selecting the Trigger card, a short press of F3 c
 | Type | Event | Trigger point |
 | --- | --- | --- |
 | Edge | A rising or falling crossing of one level | The crossing |
-| Pulse width | A complete positive or negative pulse whose width meets the time condition | The trailing crossing |
+| Pulse width | A positive or negative pulse whose width meets the time condition | The trailing crossing |
 | Runt | A positive pulse that returns below the low level before crossing the high level, or a negative pulse that returns above the high level before crossing the low level | The return crossing |
 | Rise/fall time | A rise through both levels or a fall through both levels whose transition time meets the time condition | The crossing of the second level |
 | Video | A composite video sync event: a field, field 1 or 2, any line or one numbered line (PAL/SECAM or NTSC) | The sync pulse's trailing edge |
@@ -15,8 +15,10 @@ and pretrigger position. After selecting the Trigger card, a short press of F3 c
 Pulse width and Rise/fall time can compare against a lower or upper time limit, or test whether the
 time falls between or outside two limits. The comparisons are strict. Runt also offers **Any** to
 accept any observed width. The two voltage levels should be distinct. With Noise reject enabled, the
-signal must move far enough from its starting threshold to arm the next candidate. A run that has
-already started before the captured samples, or continues beyond them, cannot qualify.
+signal must move far enough from its starting threshold to arm the next candidate. A pulse that began
+before the buffered samples can still qualify if its observed duration alone exceeds the **Greater**
+limit or the upper **Outside** limit. The trailing crossing and any noise rejection still have to be
+observed.
 
 The F3 card names the selected qualified type. The horizontal marker and top-bar value show the level
 at which the trigger is decided. Up and Down on the Trigger card adjust this level. For Runt it is the low level for a positive pulse and the high
@@ -54,8 +56,8 @@ explicitly forced capture. Auto can still display an untriggered record after it
 follows the record duration with a 20 ms minimum and a 1 s maximum. At slow timebases, the qualified
 types use finite records. Roll is available with Edge.
 
-OpenOSC qualifies these events in the ADC samples around a comparator crossing or in a timed video window. The entire pulse or
-transition and the samples needed for noise rejection must fit in the buffered record. A longer
+OpenOSC qualifies these events in the ADC samples around a comparator crossing or in a timed video window. The complete pulse or
+transition usually needs to fit in the buffered record along with the samples needed for noise rejection. A longer
 timebase, more pretrigger history or a deeper record can help with longer events. Short or isolated
 events can fall between samples or during the re-arm interval. A qualified event away from the
 comparator crossing can place the trigger outside the requested pretrigger position when the record
@@ -75,6 +77,16 @@ sample rate (`ACQ:SRAT?`). The smallest usable interval depends on the current t
   post-trigger part, the search of the record, the restart and the pretrigger fill. A rare runt among
   frequent normal pulses is caught when it falls inside a capture's record around a comparator
   crossing. More frequent events and a longer capture window increase the chance of observing one.
+
+## First edge after an idle interval
+
+For a repeating 1-Wire transaction, set the sweep to **Normal** and the trigger type to **Pulse width**.
+Choose **Positive** for an idle-high bus to trigger on the falling edge that starts the next transaction.
+For an idle-low signal choose **Negative** to trigger on the rising edge. Select **Greater** and set the
+lower limit longer than every idle gap within a transaction, including the gap after the presence pulse,
+and shorter than the pause between transactions. The pretrigger history must be long enough to prove
+that limit. Use more record memory if the scope cannot observe enough history at the chosen sample rate.
+Normal **Edge** arms again after each capture and can also trigger on an edge inside the transaction.
 
 ## SCPI
 

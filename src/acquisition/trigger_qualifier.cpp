@@ -132,7 +132,12 @@ bool TriggerQualifier::feed(int16_t code) {
     case Phase::Idle:
         if (o <= arm_) { armed_ = true; return false; }
         if (o <= low_) return false;
-        if (armed_) { start_ = i; reached_ = past(o); phase_ = Phase::Inside; }
+        // A width with only a minimum to prove can start before the buffer. Its observed
+        // part may be long enough to qualify at the trailing edge (for example a bus idle).
+        if (armed_ || (i == 0 && type_ == TriggerType::Width && rate_.valid() &&
+                       (condition_ == TriggerCondition::Greater || condition_ == TriggerCondition::Outside))) {
+            start_ = i; reached_ = past(o); phase_ = Phase::Inside;
+        }
         armed_ = false;
         return false;
     case Phase::Inside:
@@ -145,6 +150,12 @@ bool TriggerQualifier::feed(int16_t code) {
     }
     if (o > arm_) return false;
     phase_ = Phase::Idle; armed_ = true;
+    if (start_ == 0) { // A complete pulse needs an earlier sample to arm it.
+        // The pulse was active from point 0 through end_-1. Only those intervals are
+        // known to be inside the pulse; Outside can be proved only above its upper limit.
+        const auto &limit = condition_ == TriggerCondition::Greater ? minimum_ : maximum_;
+        return limit.above(end_ - 1);
+    }
     return (type_ != TriggerType::Runt || !reached_) && qualifies(end_ - start_);
 }
 void TriggerQualifier::nearest(const FrameView &frame, const TriggerSettings &settings, uint32_t target, Window *windows,

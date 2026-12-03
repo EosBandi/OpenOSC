@@ -61,9 +61,44 @@ void test_only_voltage_functions() {
     const VoltageWarning warning;
     TEST_ASSERT_FALSE(warning.warns(reading(Kind::Dc, 100.0, "A"), false));
     TEST_ASSERT_FALSE(warning.warns(reading(Kind::Ac, 100.0, "A"), true));
-    // mV: a value never reaches the threshold, and its OL is above some hundred millivolts only.
-    TEST_ASSERT_FALSE(warning.warns(reading(Kind::Dc, 0, "mV", DataStatus::Overload), false));
-    TEST_ASSERT_FALSE(warning.warns(reading(Kind::Ac, 0, "mV", DataStatus::Overload), true));
+    // mV: a value never reaches the threshold (the 250 mV range at most); OL there is the V jack over
+    // that range, any voltage: it warns as OL in V does.
+    TEST_ASSERT_FALSE(warning.warns(reading(Kind::Dc, 0.2, "mV"), true));
+    TEST_ASSERT_TRUE(warning.warns(reading(Kind::Dc, 0, "mV", DataStatus::Overload), false));
+    TEST_ASSERT_TRUE(warning.warns(reading(Kind::Ac, 0, "mV", DataStatus::Overload), false));
+    TEST_ASSERT_FALSE(warning.warns(reading(Kind::Dc, 0, "A", DataStatus::Overload), false)); // The A jack.
+}
+
+void test_the_meters_own_rel_warns() {
+    // The DMM's own REL (peerRelative): the packet holds only the difference, the voltage on the probes
+    // is unknown. In V DC/V AC it warns, as OL does; not in mV, nor without a reading.
+    const VoltageWarning warning;
+    auto relative = reading(Kind::Ac, 0.3, "V");
+    relative.peerRelative = true;
+    TEST_ASSERT_TRUE(warning.warns(relative, false));
+    auto millivolts = reading(Kind::Dc, 0.001, "mV");
+    millivolts.peerRelative = true;
+    TEST_ASSERT_FALSE(warning.warns(millivolts, false));
+    auto blank = reading(Kind::Dc, 0, "V", DataStatus::NoReading);
+    blank.peerRelative = true;
+    TEST_ASSERT_FALSE(warning.warns(blank, false));
+}
+
+void test_state_holds_only_within_one_function() {
+    const VoltageWarning settings;
+    VoltageWarningState state;
+    TEST_ASSERT_FALSE(state.update(&settings, reading(Kind::Dc, 58.0, "V")));
+    TEST_ASSERT_TRUE(state.update(&settings, reading(Kind::Dc, 61.0, "V")));
+    TEST_ASSERT_TRUE(state.update(&settings, reading(Kind::Dc, 58.0, "V"))); // Above 57 V: still on.
+    // V AC at 29 V: above AC's release (28.5 V) but under its threshold; the DC warning does not carry over.
+    TEST_ASSERT_FALSE(state.update(&settings, reading(Kind::Ac, 29.0, "V")));
+    TEST_ASSERT_TRUE(state.update(&settings, reading(Kind::Ac, 30.0, "V")));
+    TEST_ASSERT_TRUE(state.update(&settings, reading(Kind::Ac, 29.0, "V")));
+    TEST_ASSERT_FALSE(state.update(nullptr, reading(Kind::Ac, 230.0, "V"))); // No settings: none.
+    TEST_ASSERT_FALSE(state.on);
+    TEST_ASSERT_TRUE(state.update(&settings, reading(Kind::Ac, 230.0, "V")));
+    state.reset();
+    TEST_ASSERT_FALSE(state.on);
 }
 
 void test_overload_warns_no_value_does_not() {
@@ -106,6 +141,8 @@ int main() {
     RUN_TEST(test_ac_threshold);
     RUN_TEST(test_hysteresis_keeps_a_warning_down_to_the_release_share);
     RUN_TEST(test_only_voltage_functions);
+    RUN_TEST(test_the_meters_own_rel_warns);
+    RUN_TEST(test_state_holds_only_within_one_function);
     RUN_TEST(test_overload_warns_no_value_does_not);
     RUN_TEST(test_disabled_never_warns);
     RUN_TEST(test_own_thresholds_and_limits);

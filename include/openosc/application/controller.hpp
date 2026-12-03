@@ -659,6 +659,9 @@ private:
     dmm::Function meterGroupLast_[5] = {dmm::Function::Unknown, dmm::Function::Unknown, dmm::Function::Unknown,
                                         dmm::Function::Unknown, dmm::Function::Unknown};
     double lastMeterCharge_ = 0;
+    // The high-voltage warning (GitHub #327) on the latest reading, also under HOLD: a change redraws.
+    dmm::VoltageWarningState meterWarning_;
+    bool lastMeterWarning_ = false;
     dmm::Function meterSelecting() const;
     char lastMeterHoldWord_[16] = ""; // The hold mode's state pill word as last shown.
     const char *saveProblem_ = nullptr, *saveWarned_ = nullptr; // store(): the power-off save's volume, its notice.

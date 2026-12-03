@@ -255,10 +255,12 @@ never contains `CNT`.
 | `SYST:DMM:CONT[?] WARNAC` | AC threshold in V, 10 to 250 |
 | `SYST:DMM:CONT[?] WARNCOLOR` | `0` Default, then the 16 named colors (`SYST:DMM:CONT:OPT? WARNCOLOR`) |
 
-These set the same values as **Measurement → Voltage warning**. In V DC and V AC, a reading at
-or above its threshold, or OL, shows a high-voltage sign by the function sign and the reading in
-the chosen color. Default keeps the reading's own color. The warning stays until the reading
-falls below 95 % of the threshold.
+These set the same values as **Measurement → Voltage warning**. A high-voltage sign appears by
+the function sign when, in V DC or V AC, the voltage is at or above its threshold. It also appears
+when the voltage on the V jack is unknown: OL in V or mV, or the meter's own REL in V. The warning
+follows the voltage on the probes, also under HOLD, and stays on until the reading falls below 95 %
+of the threshold. A color other than Default also shows the reading in that color; Default, the
+factory setting, keeps the reading's own color.
 
 ## Multimeter temperature
 

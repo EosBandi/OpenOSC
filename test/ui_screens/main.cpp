@@ -425,18 +425,18 @@ int main(int argc, char **argv) {
         shot(display);
         // The high-voltage warning (GitHub #327) at 230 V AC: the bolt after the sign, the digits and
         // their unit in red, digital and analog.
-        const dmm::VoltageWarning voltageWarning;
         auto mains = result;
         mains.kind = dmm::Kind::Ac; mains.trueRms = true;
         mains.primary = {230.4, Quantity::Voltage, DataStatus::Ok};
         std::strcpy(mains.mainText, "230.4"); mains.rawMagnitude = 2304; mains.decimals = 1;
         ui::MeterContext warningContext;
-        warningContext.voltageWarning = &voltageWarning;
-        warningContext.warningColor = MeterPreferences::DefaultWarningColor;
+        warningContext.voltageWarning = dmm::VoltageWarning().warns(mains, false);
+        warningContext.warningColor = ColorCatalog::Red;
         begin("dmm-high-voltage");
         view.multimeter(mains, false, DataStatus::Ok, warningContext);
         shot(display);
-        begin("dmm-high-voltage-analog");
+        begin("dmm-high-voltage-analog"); // The default: the sign only.
+        warningContext.warningColor = MeterPreferences::DefaultWarningColor;
         warningContext.display = 3;
         view.multimeter(mains, false, DataStatus::Ok, warningContext);
         shot(display);

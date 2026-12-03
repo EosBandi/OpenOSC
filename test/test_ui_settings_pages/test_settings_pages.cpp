@@ -309,16 +309,18 @@ void test_thermocouple_settings_keep_the_selected_curve() {
 void test_voltage_warning_settings_round_trip() {
     static char json[PreferencesJson::MaxBytes + 1];
     Preferences settings, decoded;
-    // The defaults (GitHub #327: on, 60 V DC, 30 V AC, red) are not written: older builds never see the key.
+    // The defaults (GitHub #327: on, 60 V DC, 30 V AC, the sign only: the reading keeps its colour) are
+    // not written: older builds never see the key.
+    constexpr uint8_t Own = ColorValue::Inherit;
     TEST_ASSERT_TRUE(settings.meter.voltageWarning == dmm::VoltageWarning{});
-    TEST_ASSERT_EQUAL_UINT8(ColorCatalog::Red, settings.meter.voltageWarningColor);
+    TEST_ASSERT_EQUAL_UINT8(Own, settings.meter.voltageWarningColor);
     size_t bytes = PreferencesJson::encode(settings, json, sizeof json);
     TEST_ASSERT_GREATER_THAN_UINT(0, bytes);
     TEST_ASSERT_NULL(std::strstr(json, "\"voltage_warning\""));
     const struct { bool enabled; uint8_t dc, ac, color; } cases[] = {
         {false, 120, 50, ColorCatalog::Amber},
-        {true, dmm::VoltageWarning::MinVolts, dmm::VoltageWarning::MaxVolts, ColorValue::Inherit},
-        {true, 60, 30, ColorCatalog::White}, // Only the colour differs: still written.
+        {true, dmm::VoltageWarning::MinVolts, dmm::VoltageWarning::MaxVolts, Own},
+        {true, 60, 30, ColorCatalog::Red}, // Only the colour differs: still written.
     };
     for (const auto &c : cases) {
         settings.meter.voltageWarning = {c.enabled, c.dc, c.ac};
@@ -334,15 +336,16 @@ void test_voltage_warning_settings_round_trip() {
     // A file from before #327 and malformed values: each element keeps its default alone, and the rest
     // of the file loads (an out-of-range threshold, a custom RGB the setting cannot hold, a wrong type).
     const struct { const char *value; bool enabled; uint8_t dc, ac, color; } files[] = {
-        {nullptr, true, 60, 30, ColorCatalog::Red},
+        {nullptr, true, 60, 30, Own},
         {"[false,100,40,\"blue\"]", false, 100, 40, ColorCatalog::Blue},
-        {"[false,9,251,\"#112233\"]", false, 60, 30, ColorCatalog::Red},
-        {"[1,\"70\",33,\"default\"]", true, 60, 33, ColorValue::Inherit},
-        {"[true,60,30,\"pink\"]", true, 60, 30, ColorCatalog::Red}, // An unknown name is not "default".
-        {"[false]", false, 60, 30, ColorCatalog::Red},
-        {"{\"enabled\":false}", true, 60, 30, ColorCatalog::Red},
-        {"true", true, 60, 30, ColorCatalog::Red},
-        {"null", true, 60, 30, ColorCatalog::Red},
+        {"[false,9,251,\"#112233\"]", false, 60, 30, Own},
+        {"[1,\"70\",33,\"red\"]", true, 60, 33, ColorCatalog::Red},
+        {"[true,60,30,\"default\"]", true, 60, 30, Own},
+        {"[true,60,30,\"pink\"]", true, 60, 30, Own}, // An unknown name keeps the default.
+        {"[false]", false, 60, 30, Own},
+        {"{\"enabled\":false}", true, 60, 30, Own},
+        {"true", true, 60, 30, Own},
+        {"null", true, 60, 30, Own},
     };
     for (const auto &f : files) {
         const int length = f.value

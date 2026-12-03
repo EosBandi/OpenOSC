@@ -95,9 +95,10 @@ struct MeterPreferences {
     dmm::HoldSettings hold;
     dmm::TemperatureSettings temperature;
     // Measurement > Voltage warning (GitHub #327): the sign over a dangerous voltage, and the reading's
-    // colour while it shows: a named colour (ColorCatalog), or ColorValue::Inherit for the reading's own.
+    // colour while it shows: a named colour (ColorCatalog), or ColorValue::Inherit for the reading's own,
+    // the default (a colour alone says nothing under a custom look: the sign is the warning).
     // Four bytes, in what was the tail padding of Preferences: its size stays.
-    static constexpr uint8_t DefaultWarningColor = ColorCatalog::Red;
+    static constexpr uint8_t DefaultWarningColor = ColorValue::Inherit;
     dmm::VoltageWarning voltageWarning;
     uint8_t voltageWarningColor = DefaultWarningColor;
     static constexpr bool warningColorValid(uint8_t color) { return color < ColorCatalog::Swatches || color == ColorValue::Inherit; }

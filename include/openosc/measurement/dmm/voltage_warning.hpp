@@ -5,8 +5,8 @@
 
 namespace openosc::dmm {
 // A dangerous voltage on the probes (GitHub #327): the DMM shows a high-voltage sign by its function
-// sign (and its reading in the warning colour, MeterPreferences::voltageWarningColor). V DC and V AC
-// only (the mV functions never reach a threshold). The defaults are the usual meters' warning levels,
+// sign (and its reading in the warning colour, MeterPreferences::voltageWarningColor). The thresholds are
+// V DC's and V AC's (mV readings never reach one). The defaults are the usual meters' warning levels,
 // under IEC 61010-1's hazardous live limits (33 V RMS, 70 V DC). Whole volts in a byte each: three
 // bytes, so Preferences keeps its size. One validation for the editor, the settings file and SCPI.
 struct VoltageWarning {
@@ -22,16 +22,31 @@ struct VoltageWarning {
         return enabled == b.enabled && dcVolts == b.dcVolts && acVolts == b.acVolts;
     }
     bool operator!=(const VoltageWarning &b) const { return !(*this == b); }
-    // The reading as measured (REL apart: the probes carry the voltage, not its difference) warns.
-    // OL in a voltage function warns too: the voltage is above the range, its value unknown.
-    // wasOn: the last answer for the reading shown before.
+    // The reading as measured (the local REL apart: the probes carry the voltage, not its difference)
+    // warns. Where the voltage on the V jack is unknown it warns too: OL in V and mV (above the range,
+    // any value), and the DMM's own REL in V (peerRelative: the packet holds only the difference).
+    // wasOn: the last answer in this function (VoltageWarningState).
     bool warns(const Result &result, bool wasOn) const {
         const auto function = Functions::identify(result);
-        if (!enabled || (function != Function::VoltageDc && function != Function::VoltageAc)) return false;
+        if (!enabled || Functions::quantity(function) != Quantity::Voltage) return false;
         if (result.primary.status == DataStatus::Overload) return true;
-        if (!result.primary.valid()) return false;
+        if ((function != Function::VoltageDc && function != Function::VoltageAc) || !result.primary.valid()) return false;
+        if (result.peerRelative) return true;
         const double threshold = function == Function::VoltageDc ? dcVolts : acVolts;
         return std::fabs(result.primary.si) >= (wasOn ? threshold * Release : threshold);
     }
+};
+// The warning over successive readings: a warning on holds down to the release share only within the
+// function it was decided in (V DC's 58 V never keeps V AC's warning on).
+struct VoltageWarningState {
+    bool on = false;
+    Function function = Function::Unknown;
+    bool update(const VoltageWarning *settings, const Result &result) {
+        const auto measured = Functions::identify(result);
+        on = settings && settings->warns(result, on && function == measured);
+        function = measured;
+        return on;
+    }
+    void reset() { *this = {}; }
 };
 } // namespace openosc::dmm

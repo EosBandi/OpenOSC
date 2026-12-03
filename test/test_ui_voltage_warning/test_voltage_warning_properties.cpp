@@ -38,9 +38,13 @@ void test_defaults_shown() {
     TEST_ASSERT_EQUAL_STRING("On", text(list, Row::Enabled).c_str());
     TEST_ASSERT_EQUAL_STRING("60 V", text(list, Row::Dc).c_str());
     TEST_ASSERT_EQUAL_STRING("30 V", text(list, Row::Ac).c_str());
-    TEST_ASSERT_EQUAL_STRING("Red", text(list, Row::Color).c_str());
+    // The sign only by default: the reading keeps its own colour (GitHub #327: colour alone is no warning).
+    TEST_ASSERT_EQUAL_STRING("Default", text(list, Row::Color).c_str());
     uint32_t rgb = 0;
-    TEST_ASSERT_TRUE(list.valueSwatch(Row::Color, rgb));
+    TEST_ASSERT_FALSE(list.valueSwatch(Row::Color, rgb)); // The reading's own colour, unknown here.
+    const MeterVoltageWarningProperties red({}, ColorCatalog::Red);
+    TEST_ASSERT_EQUAL_STRING("Red", text(red, Row::Color).c_str());
+    TEST_ASSERT_TRUE(red.valueSwatch(Row::Color, rgb));
     TEST_ASSERT_EQUAL_HEX32(ColorCatalog::swatch(ColorCatalog::Red).rgb, rgb);
 }
 
@@ -73,14 +77,16 @@ void test_color_is_default_or_named() {
     MeterVoltageWarningProperties list;
     // Default, then the 16 named colours: no Custom RGB, the setting holds a catalog index.
     TEST_ASSERT_EQUAL_UINT(1 + ColorCatalog::Swatches, list.options(Row::Color));
-    TEST_ASSERT_EQUAL_UINT(1 + ColorCatalog::Red, list.option(Row::Color));
+    TEST_ASSERT_EQUAL_UINT(0, list.option(Row::Color));
     char name[32];
     list.optionName(Row::Color, 0, name, sizeof name);
     TEST_ASSERT_EQUAL_STRING("Default", name);
+    TEST_ASSERT_TRUE(list.choose(Row::Color, 1 + ColorCatalog::Red));
+    TEST_ASSERT_EQUAL_UINT8(ColorCatalog::Red, list.color());
+    TEST_ASSERT_EQUAL_UINT(1 + ColorCatalog::Red, list.option(Row::Color));
     TEST_ASSERT_TRUE(list.choose(Row::Color, 0));
     TEST_ASSERT_EQUAL_UINT8(ColorValue::Inherit, list.color());
     uint32_t rgb = 0;
-    TEST_ASSERT_FALSE(list.valueSwatch(Row::Color, rgb)); // Default: the reading's own colour, unknown here.
     TEST_ASSERT_TRUE(list.choose(Row::Color, 1 + ColorCatalog::Amber));
     TEST_ASSERT_EQUAL_UINT8(ColorCatalog::Amber, list.color());
     TEST_ASSERT_TRUE(list.optionSwatch(Row::Color, 1 + ColorCatalog::Blue, rgb));

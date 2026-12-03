@@ -5,7 +5,6 @@
 #include "openosc/ui/format/meter.hpp"
 #include "openosc/ui/components/meter_reading.hpp"
 #include "openosc/ui/components/function_icon.hpp"
-#include "openosc/ui/components/function_symbols.hpp"
 #include "openosc/ui/components/meter_bar.hpp"
 #include "openosc/ui/components/meter_summary.hpp"
 #include "openosc/ui/components/meter_style.hpp"
@@ -37,6 +36,8 @@ void MeterScreen::activate(const ApplicationState &) {
     style(face_, palette_, appearance_);
     layout(analog_);
     host_.functionIcon().show(dmm::Function::Unknown, false, look_.color(MeterRole::Function));
+    warning_ = false; // style() gave the digits their own colour back.
+    host_.functionIcon().warning(false, 0);
     host_.elements().text(ElementId::Unit, "");
     reading("----.--", DataStatus::NoData);
     host_.elements().text(ElementId::Details, tr(TextId::MeterWaiting));
@@ -229,9 +230,7 @@ void MeterScreen::meta() {
     auto &summary = host_.meterSummary();
     summary.metaRow(signY_ - ScreenLayout::Top, FunctionIcon::Height, signBaseline() - ScreenLayout::Top, right);
     const auto &details = theme[unsigned(ElementId::Details)];
-    const auto &icon = host_.functionIcon();
-    const int sign = std::min(FunctionIcon::Width, FunctionSymbols::width(FunctionSymbols::of(icon.function(), icon.beeper()), FunctionIcon::Height, true));
-    const int jacksX = theme[unsigned(ElementId::Reading)].x + sign + SideGap;
+    const int jacksX = theme[unsigned(ElementId::Reading)].x + host_.functionIcon().ink() + SideGap;
     const int width = std::clamp(summary.metaLeft() - MetaClear - jacksX, 1, std::max(1, int(details.x + details.width) - jacksX));
     auto *line = elements.get(ElementId::Details);
     if (jacksX != detailsX_) { detailsX_ = jacksX; lv_obj_set_x(line, jacksX); }
@@ -398,6 +397,17 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     const auto state = MeterText::state(result);
     elements.text(ElementId::Unit, state == DataStatus::Overload ? "" : shownUnit);
     const auto function = context.selecting != dmm::Function::Unknown ? context.selecting : dmm::Functions::identify(result);
+    // The high-voltage warning (GitHub #327), on the reading shown as measured (REL apart); its hysteresis
+    // only within one function. The digits and their unit in the warning colour (Default: their own), and
+    // the bolt after the function sign in it (Default: the sign's colour); meta() places the jacks after it.
+    const auto measured = dmm::Functions::identify(result);
+    warning_ = context.voltageWarning && context.voltageWarning->warns(result, warning_ && warned_ == measured);
+    warned_ = measured;
+    const auto warningColor = ColorValue::named(context.warningColor);
+    const uint32_t digits = look_.color(MeterRole::Reading), unitColor = look_.color(MeterRole::Unit);
+    Elements::textColor(elements.get(ElementId::Reading), warning_ ? warningColor.resolve(digits) : digits);
+    Elements::textColor(elements.get(ElementId::Unit), warning_ ? warningColor.resolve(unitColor) : unitColor);
+    host_.functionIcon().warning(warning_, warningColor.resolve(look_.color(MeterRole::Function)));
     const char *terminals = dmm::Terminals::forFunction(function);
     // The function as its sign; the row says only what the sign cannot: RMS, the jacks.
     host_.functionIcon().show(function, result.kind == dmm::Kind::DiodeWithBeeper, look_.color(MeterRole::Function));
@@ -442,9 +452,7 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
                            lv_label_get_text(summary.reference()), look_.color(MeterRole::Range),
                            lv_label_get_text(summary.relativeReference()));
         host_.dial().marking(lv_label_get_text(summary.secondary()), look_.color(MeterRole::Secondary)); // Under the jacks.
-        const auto &icon = host_.functionIcon();
-        const int sign = std::min(FunctionIcon::Width, FunctionSymbols::width(FunctionSymbols::of(icon.function(), icon.beeper()), FunctionIcon::Height, true));
-        host_.dial().holdPlace(host_.theme().elements[Mode][unsigned(ElementId::Reading)].x + sign + SideGap, holdY_);
+        host_.dial().holdPlace(host_.theme().elements[Mode][unsigned(ElementId::Reading)].x + host_.functionIcon().ink() + SideGap, holdY_);
     }
 }
 } // namespace openosc::ui

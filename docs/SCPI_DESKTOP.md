@@ -246,6 +246,20 @@ record and must not begin more than 0.5 s after it, so a held record of an earli
 0.5 s before the record. `duty_pct` never comes from the count. With the setting Off, the reply
 never contains `CNT`.
 
+## Multimeter voltage warning
+
+| Command | Units and choices |
+| --- | --- |
+| `SYST:DMM:CONT[?] WARNING` | `0` Off, `1` On |
+| `SYST:DMM:CONT[?] WARNDC` | DC threshold in V, 10 to 250 |
+| `SYST:DMM:CONT[?] WARNAC` | AC threshold in V, 10 to 250 |
+| `SYST:DMM:CONT[?] WARNCOLOR` | `0` Default, then the 16 named colors (`SYST:DMM:CONT:OPT? WARNCOLOR`) |
+
+These set the same values as **Measurement → Voltage warning**. In V DC and V AC, a reading at
+or above its threshold, or OL, shows a high-voltage sign by the function sign and the reading in
+the chosen color. Default keeps the reading's own color. The warning stays until the reading
+falls below 95 % of the threshold.
+
 ## Multimeter temperature
 
 | Command | Units and choices |

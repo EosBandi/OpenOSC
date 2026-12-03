@@ -72,6 +72,12 @@ void resistor(const Pen &p) { // Leads and a six-segment zigzag.
 void capacitor(const Pen &p) { // circuit-capacitor
     p.line(22, 12, 14, 12); p.line(2, 12, 10, 12); p.line(10, 7, 10, 17); p.line(14, 7, 14, 17);
 }
+// bolt: M13 3v7h6l-8 11v-7H5l8-11, its ink from u 5 to 19.
+constexpr float BoltLeft = 5, BoltRight = 19;
+void boltOutline(const Pen &p) {
+    static constexpr float outline[][2] = {{13, 3}, {13, 10}, {19, 10}, {11, 21}, {11, 14}, {5, 14}, {13, 3}};
+    p.polyline(outline, sizeof outline / sizeof *outline);
+}
 } // namespace
 FunctionSymbols::Symbol FunctionSymbols::of(dmm::Function f, bool beeper) {
     using F = dmm::Function;
@@ -154,5 +160,14 @@ void FunctionSymbols::draw(lv_layer_t *layer, Symbol s, int x, int y, int height
     case S::Temperature: text(TemperatureGlyph); break;
     default: text("?"); break;
     }
+}
+int FunctionSymbols::boltWidth(int height) {
+    const float scale = height / 24.f;
+    return int(std::ceil((BoltRight - BoltLeft) * scale)) + std::max(1, int(std::ceil(2 * scale))); // With the round caps.
+}
+void FunctionSymbols::bolt(lv_layer_t *layer, int x, int y, int height, lv_color_t color) {
+    const float scale = height / 24.f;
+    const Pen pen{layer, x - BoltLeft * scale + std::max(1, int(std::ceil(2 * scale))) / 2.f, float(y), scale, color};
+    boltOutline(pen);
 }
 } // namespace openosc::ui

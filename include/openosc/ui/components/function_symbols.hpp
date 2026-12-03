@@ -16,5 +16,8 @@ public:
     // bare: beside the unit (the function row), only what the unit doesn't say: "DC"/"AC", a resistor for Ω.
     static int width(Symbol symbol, int height, bool bare = false);
     static void draw(lv_layer_t *layer, Symbol symbol, int x, int y, int height, lv_color_t color, bool bare = false);
+    // The high-voltage sign (GitHub #327): the Tabler Icons outline bolt, its ink from x.
+    static int boltWidth(int height);
+    static void bolt(lv_layer_t *layer, int x, int y, int height, lv_color_t color);
 };
 } // namespace openosc::ui

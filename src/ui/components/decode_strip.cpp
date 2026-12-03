@@ -1,6 +1,6 @@
 #include "openosc/ui/components/decode_strip.hpp"
 #include "openosc/ui/fonts.hpp"
-#include "openosc/decode/table_text.hpp"
+#include "openosc/decode/protocols/types.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -19,6 +19,69 @@ bool DecodeStrip::columns(const plot::Viewport &viewport, uint32_t first, uint32
     const int a = viewport.sampleX(first), b = viewport.sampleX(last - 1); // Its own last point (`last` is the next one's first).
     if (b < 0 || a >= viewport.width) return false;
     x1 = std::max(a, 0); x2 = std::min(std::max(b, a), int(viewport.width) - 1);
+    return true;
+}
+bool DecodeStrip::Marks::next(Mark &out) {
+    while (event_ < set_.count()) {
+        const auto &e = set_.event(event_);
+        if (split_) {
+            while (element_ < e.count)
+                if (character(event_, element_++, out)) return true;
+            split_ = false; element_ = 0; ++event_;
+            continue;
+        }
+        if (exact(event_)) {
+            int a, b;
+            if (columns(viewport_, e.first, e.last, a, b)) split_ = true;
+            else ++event_;
+            continue;
+        }
+        if (event(event_++, out)) return true;
+    }
+    return false;
+}
+bool DecodeStrip::Marks::exact(unsigned index) const {
+    const auto &e = set_.event(index);
+    // An error keeps its code on the whole event; a single character is its event already.
+    if (e.kind != decoding::protocols::UartData || e.count < 2 || decoding::TableText::error(e)) return false;
+    uint32_t first, last;
+    return set_.uartCharacter(e, 0, first, last); // Availability is checked for the whole group.
+}
+bool DecodeStrip::Marks::place(uint32_t first, uint32_t last, unsigned characters, Mark &out) {
+    int a, b;
+    if (!columns(viewport_, first, last, a, b)) return false;
+    out.x1 = a; out.x2 = b; out.label[0] = 0;
+    // Neighbours may share their boundary column.
+    out.text = b - a + 1 >= TextWidth && fits(a, b) >= characters && a >= textEnd_;
+    if (out.text) { textEnd_ = b; return true; }
+    if (viewport_.sampleX(first) < 0) return false; // Its start is left of the plot: no tick.
+    out.x2 = a; // A tick at its start.
+    return true;
+}
+bool DecodeStrip::Marks::event(unsigned index, Mark &out) {
+    const auto &e = set_.event(index);
+    uartTick_ = -1;
+    out.error = decoding::TableText::error(e); // Said by its code too, never by colour alone.
+    if (!place(e.first, e.last, 0, out)) return false;
+    if (!out.text) return true; // A tick.
+    const unsigned room = fits(out.x1, out.x2); // Inside its own frame only.
+    const unsigned capacity = e.kind == decoding::protocols::UartData ? sizeof out.label : 12;
+    decoding::TableText::label(set_, index, out.label, capacity, room);
+    if (std::strlen(out.label) > room) out.label[room] = 0;
+    return true;
+}
+bool DecodeStrip::Marks::character(unsigned index, unsigned k, Mark &out) {
+    const auto &e = set_.event(index);
+    uint32_t first, last;
+    if (!set_.uartCharacter(e, k, first, last)) return false;
+    out.error = false;
+    const unsigned digits = decoding::protocols::formatMeta(e.format) == 9 ? 3 : 2;
+    if (!place(first, last, digits, out)) return false;
+    if (out.text) decoding::TableText::value(set_, index, k, out.label, sizeof out.label);
+    else {
+        if (out.x1 == uartTick_) return false; // A dense burst can put several STARTs in the same column.
+        uartTick_ = out.x1;
+    }
     return true;
 }
 void DecodeStrip::create(lv_obj_t *parent) {
@@ -54,34 +117,23 @@ void DecodeStrip::draw(lv_event_t *event) {
     box(layer, area, strip.background_, strip.background_, 0);
     if (!strip.set_ || !strip.sets_ || strip.sets_->published() != strip.set_ || strip.sets_->revision() != strip.revision_)
         return; // Published again or cleared since show(): never another record's events.
-    int textEnd = -1; // Texts never overlap: each starts where the one before ends, or past it.
-    for (unsigned i = 0; i < strip.set_->count(); ++i) {
-        const auto &e = strip.set_->event(i);
-        int a, b;
-        if (!columns(strip.viewport_, e.first, e.last, a, b)) continue;
-        const int x1 = area.x1 + a, x2 = area.x1 + b;
-        const bool error = decoding::TableText::error(e); // Said by its code too, never by colour alone.
-        const uint32_t frame = error ? strip.warning_ : strip.accent_;
-        if (b - a + 1 >= TextWidth && a >= textEnd) { // Neighbours may share their boundary column.
-            box(layer, {x1, area.y1, x2, area.y2}, strip.background_, frame, 1);
-            char label[12];
-            decoding::TableText::label(*strip.set_, i, label, sizeof label);
-            const size_t fits = size_t(b - a - 1) / CharWidth; // Inside its own frame only.
-            if (std::strlen(label) > fits) label[fits] = 0;
-            lv_draw_label_dsc_t text;
-            lv_draw_label_dsc_init(&text);
-            text.font = &openosc_mono_12;
-            text.color = lv_color_hex(error ? strip.warning_ : strip.foreground_);
-            text.text = label;
-            text.text_local = 1;
-            text.flag = LV_TEXT_FLAG_EXPAND;
-            text.align = LV_TEXT_ALIGN_CENTER;
-            const lv_area_t place = {x1, area.y1 - 1, x2, area.y2};
-            lv_draw_label(layer, &text, &place);
-            textEnd = b;
-        } else if (strip.viewport_.sampleX(e.first) >= 0) {
-            box(layer, {x1, area.y1, x1, area.y2}, frame, frame, 0); // A tick at its start.
-        }
+    Marks marks(*strip.set_, strip.viewport_);
+    Mark mark;
+    while (marks.next(mark)) {
+        const lv_coord_t x1 = lv_coord_t(area.x1 + mark.x1), x2 = lv_coord_t(area.x1 + mark.x2);
+        const uint32_t frame = mark.error ? strip.warning_ : strip.accent_;
+        if (!mark.text) { box(layer, {x1, area.y1, x1, area.y2}, frame, frame, 0); continue; }
+        box(layer, {x1, area.y1, x2, area.y2}, strip.background_, frame, 1);
+        lv_draw_label_dsc_t text;
+        lv_draw_label_dsc_init(&text);
+        text.font = &openosc_mono_12;
+        text.color = lv_color_hex(mark.error ? strip.warning_ : strip.foreground_);
+        text.text = mark.label;
+        text.text_local = 1;
+        text.flag = LV_TEXT_FLAG_EXPAND;
+        text.align = LV_TEXT_ALIGN_CENTER;
+        const lv_area_t place = {x1, lv_coord_t(area.y1 - 1), x2, area.y2};
+        lv_draw_label(layer, &text, &place);
     }
 }
 } // namespace openosc::ui

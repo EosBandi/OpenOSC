@@ -43,8 +43,12 @@ public:
     static bool error(const DecodeEvent &event); // An error code (not ok, CONT, ?, N/C, LEN?, Fs?).
     // Wave + annotations: a short label of event `index` (cut to its frame by the strip): an error's
     // code, else the event's ID or first element ("48", "50W", "ID12", "123", "BRK"); an ISO CAN FD
-    // frame its ID, mark and data length ("123 FB 64B").
-    static void label(const ResultSet &set, unsigned index, char *out, unsigned capacity);
+    // frame its ID, mark and data length ("123 FB 64B"). A UART group lists its whole values within
+    // `columns` characters, '~' right after the last one shown when some are left out ("48 65~"; "~"
+    // when not even one fits with it): never a value cut short.
+    static void label(const ResultSet &set, unsigned index, char *out, unsigned capacity, unsigned columns = Capacity - 1);
+    // Element `k` of event `index` in HEX, in its event's own digits ("48", "1FF" for 9 bits); "" without one.
+    static void value(const ResultSet &set, unsigned index, unsigned k, char *out, unsigned capacity);
     // The counters a result line shows, besides the result itself.
     struct Counters {
         uint32_t recordsPerSecondX10 = 0, ageMs = 0, skipped = 0;

@@ -70,6 +70,7 @@ void UartDecoder::start(ResultSet &result, int initialLevel) {
     level_ = initialLevel < 0 ? -1 : (initialLevel ? 1 : 0) ^ int(options_.inverted);
     spaceAtStart_ = level_ == 0;
     result.initialLevel = int8_t(initialLevel);
+    result.setUartFramePoints(frame_);
 }
 void UartDecoder::feed(const Transition *transitions, unsigned count, ResultSet &result) {
     if (!configured_) return;
@@ -160,6 +161,7 @@ void UartDecoder::character(ResultSet &result) {
         group_ = true; groupFlags_ = flags;
     }
     writer_.push(result, rx_.value(), first, last);
+    if (!writer_.exhausted()) result.uartCharacterStart(first);
     groupEnd_ = last;
 }
 void UartDecoder::finish(uint32_t samples, ResultSet &result) {

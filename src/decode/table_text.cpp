@@ -6,6 +6,7 @@
 #include "openosc/decode/protocols/ws2812.hpp"
 #include "openosc/decode/protocols/ir.hpp"
 #include "openosc/decode/protocols/mdio.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -490,9 +491,26 @@ const char *TableText::code(const ResultSet &set, unsigned index) {
 bool TableText::error(const DecodeEvent &e) {
     return (e.flags & (ErrorFlags | Truncated | DecodeEvent::Cut)) || e.kind == UartBreak || e.kind == DmxBreak;
 }
-void TableText::label(const ResultSet &set, unsigned index, char *out, unsigned capacity) {
+void TableText::value(const ResultSet &set, unsigned index, unsigned k, char *out, unsigned capacity) {
+    const auto &e = set.event(index);
+    if (!payload(e) || k >= e.count) { if (capacity) out[0] = 0; return; }
+    std::snprintf(out, capacity, "%0*X", int(digits(e)), element(set, e, k));
+}
+void TableText::label(const ResultSet &set, unsigned index, char *out, unsigned capacity, unsigned columns) {
+    if (!capacity) return;
     const auto &e = set.event(index);
     if (error(e)) { std::snprintf(out, capacity, "%s", code(set, index)); return; }
+    if (e.kind == UartData && payload(e)) { // Whole values only: the ones left out are said by '~'.
+        Writer w(out, std::min(columns, capacity - 1));
+        if (e.flags & DecodeEvent::Continued) w.add("+");
+        const unsigned d = digits(e);
+        for (unsigned k = 0; k < e.count; ++k) {
+            const bool more = k + 1 < e.count;
+            if (w.used + (k ? 1 : 0) + d + (more ? 1 : 0) > w.width) { w.add("~"); return; }
+            w.add(k ? " %0*X" : "%0*X", int(d), element(set, e, k));
+        }
+        return;
+    }
     char id[16], data[16];
     describe(set, index, id, sizeof id, data, 7);
     const bool hasId = std::strcmp(id, "--") != 0;

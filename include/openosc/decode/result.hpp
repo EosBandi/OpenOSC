@@ -15,11 +15,11 @@ struct DecodeEvent {
         Glitch = 1u << 3,     // Pulses shorter than the minimum were dropped inside it.
     };
     uint32_t first = 0, last = 0;
-    uint32_t field = 0, aux = 0;
+    uint32_t field = 0, aux = 0; // UART data uses field for its first stored START offset in the pool.
     uint16_t payload = 0xFFFF;
     uint8_t count = 0, kind = 0;
     uint16_t flags = 0;
-    uint8_t format = None, reserved = 0;
+    uint8_t format = None, uartStarts = 0; // Number of START offsets in the pool tail for UART data.
 };
 static_assert(sizeof(DecodeEvent) == 24, "plan §5.5: 24-byte descriptors");
 // The status of one record's result (plan §5.3): what the status line says.
@@ -50,6 +50,12 @@ public:
     DecodeEvent &event(unsigned i) { return events_[i]; } // The job's set being built only.
     unsigned count() const { return count_; }
     uint32_t lost() const { return lost_; }
+    void setUartFramePoints(uint32_t points) { uartFramePoints_ = points; }
+    // Keep the START of the latest stored UART character. Subsequent characters of a group
+    // use spare space at the end of the payload pool. Payload writes always take priority.
+    void uartCharacterStart(uint32_t first);
+    // The exact sample interval of a character, when all the group's START points are retained.
+    bool uartCharacter(const DecodeEvent &event, unsigned index, uint32_t &first, uint32_t &last) const;
     const RecordKey &key() const { return key_; }
     uint32_t settingsHash() const { return settingsHash_; }
     Protocol protocol() const { return protocol_; }
@@ -85,7 +91,9 @@ private:
     uint8_t pool_[Pool];
     RecordKey key_;
     uint32_t settingsHash_ = 0, lost_ = 0;
+    uint32_t uartFramePoints_ = 0;
     unsigned count_ = 0, used_ = 0;
+    uint16_t uartTimingBegin_ = Pool;
     Protocol protocol_ = Protocol::Off;
 };
 // An immutable hold of one published result (plan §5.4: export). Only its ticket is handed out; the

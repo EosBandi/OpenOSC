@@ -80,6 +80,69 @@ void test_close_characters_form_one_event() {
     TEST_ASSERT_EQUAL_HEX8(0xA3, result.pool(e.payload)[1]);
 }
 
+void test_grouped_nine_bit_characters_keep_their_own_intervals() {
+    Line line;
+    line.hold(1, 30);
+    line.character(0x155, 9, -1, 1);
+    line.hold(1, 2);
+    line.character(0x031, 9, -1, 1);
+    line.hold(1, 6);
+    line.character(0x1A3, 9, -1, 1);
+    line.hold(1, 40);
+    auto options = options8N1();
+    options.format.dataBits = 9;
+    decode(line, options);
+    TEST_ASSERT_EQUAL_UINT(1, result.count());
+    auto &e = result.event(0);
+    TEST_ASSERT_EQUAL_UINT8(3, e.count);
+    const uint8_t values[] = {0x55, 0x01, 0x31, 0x00, 0xA3, 0x01};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(values, result.pool(e.payload), sizeof values);
+    // DecodeJob moves the event from the first settled sample to the record's coordinates.
+    e.first += 17; e.last += 17;
+    const uint32_t starts[] = {317, 447, 617};
+    for (unsigned i = 0; i < e.count; ++i) {
+        uint32_t first = 0, last = 0;
+        TEST_ASSERT_TRUE(result.uartCharacter(e, i, first, last));
+        TEST_ASSERT_EQUAL_UINT32(starts[i], first);
+        TEST_ASSERT_EQUAL_UINT32(starts[i] + 110, last);
+    }
+    uint32_t first = 0, last = 0;
+    TEST_ASSERT_FALSE(result.uartCharacter(e, e.count, first, last));
+}
+
+void test_uart_payload_can_reclaim_timing_storage() {
+    const auto stream = [](unsigned characters) {
+        Line line;
+        line.hold(1, 30);
+        for (unsigned i = 0; i < characters; ++i) line.character(i % 256, 8, -1, 1);
+        line.hold(1, 40);
+        return line;
+    };
+    decode(stream(1500), options8N1());
+    uint32_t first = 0, last = 0;
+    TEST_ASSERT_TRUE(result.uartCharacter(result.event(0), 1, first, last));
+    TEST_ASSERT_EQUAL_UINT32(400, first);
+    TEST_ASSERT_TRUE(result.uartCharacter(result.event(1), 254, first, last));
+    TEST_ASSERT_EQUAL_UINT32(51200, first);
+    // Group 2 stored every START before later payload grew into the lower part of its timing range.
+    const auto &overwritten = result.event(2);
+    TEST_ASSERT_EQUAL_UINT8(overwritten.count - 1, overwritten.uartStarts);
+    TEST_ASSERT_FALSE(result.uartCharacter(overwritten, 0, first, last));
+    TEST_ASSERT_FALSE(result.uartCharacter(overwritten, overwritten.count - 1, first, last));
+    TEST_ASSERT_FALSE(result.uartCharacter(result.event(result.count() - 1), 1, first, last));
+
+    decode(stream(ResultSet::Pool), options8N1());
+    unsigned stored = 0;
+    for (unsigned i = 0; i < result.count(); ++i) {
+        const auto &e = result.event(i);
+        TEST_ASSERT_FALSE(result.uartCharacter(e, 0, first, last));
+        for (unsigned j = 0; j < e.count; ++j)
+            TEST_ASSERT_EQUAL_HEX8(uint8_t(stored++), result.pool(e.payload)[j]);
+    }
+    TEST_ASSERT_EQUAL_UINT(ResultSet::Pool, stored);
+    TEST_ASSERT_EQUAL_UINT(0, result.lost());
+}
+
 void test_stop_bit_at_space_is_framing_error() {
     Line line;
     line.hold(1, 30);
@@ -155,6 +218,8 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_byte_0x55_8n1);
     RUN_TEST(test_close_characters_form_one_event);
+    RUN_TEST(test_grouped_nine_bit_characters_keep_their_own_intervals);
+    RUN_TEST(test_uart_payload_can_reclaim_timing_storage);
     RUN_TEST(test_stop_bit_at_space_is_framing_error);
     RUN_TEST(test_wrong_even_parity_is_flagged);
     RUN_TEST(test_line_held_at_space_is_a_break);

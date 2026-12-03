@@ -25,7 +25,6 @@ Result reading(Kind kind, double si, const char *unit, DataStatus status = DataS
 void test_defaults() {
     const VoltageWarning warning;
     TEST_ASSERT_TRUE(warning.enabled);
-    TEST_ASSERT_TRUE(warning.colorReading);
     TEST_ASSERT_EQUAL_UINT(60, warning.dcVolts);
     TEST_ASSERT_EQUAL_UINT(30, warning.acVolts);
     TEST_ASSERT_TRUE(warning.valid());

@@ -22,5 +22,10 @@ struct MeterContext {
     bool showBarUnit = true; // The unit after the bar scale's last number (MeterBar::unit).
     bool largeReading = true;
     uint64_t nowUs = 0; // The packets' clock: the trend's window ends here.
+    // The high-voltage warning (GitHub #327, dmm::VoltageWarningState on the reading on the probes now,
+    // also under HOLD), and the reading's colour while it shows (MeterPreferences::voltageWarningColor:
+    // a named colour, or ColorValue::Inherit for its own).
+    bool voltageWarning = false;
+    uint8_t warningColor = ColorValue::Inherit;
 };
 } // namespace openosc::ui

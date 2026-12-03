@@ -16,5 +16,9 @@ public:
     // bare: beside the unit (the function row), only what the unit doesn't say: "DC"/"AC", a resistor for Ω.
     static int width(Symbol symbol, int height, bool bare = false);
     static void draw(lv_layer_t *layer, Symbol symbol, int x, int y, int height, lv_color_t color, bool bare = false);
+    // The high-voltage sign (GitHub #327): ISO 7010 W012 "Electricity", a yellow triangle with a black rim
+    // and a black bolt, in its own colours on every theme; its ink from x, `height` tall.
+    static int dangerWidth(int height);
+    static void danger(lv_layer_t *layer, int x, int y, int height);
 };
 } // namespace openosc::ui

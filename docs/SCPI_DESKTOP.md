@@ -264,6 +264,27 @@ record and must not begin more than 0.5 s after it, so a held record of an earli
 0.5 s before the record. `duty_pct` never comes from the count. With the setting Off, the reply
 never contains `CNT`.
 
+## Multimeter voltage warning
+
+| Command | Units and choices |
+| --- | --- |
+| `SYST:DMM:CONT[?] WARNING` | `0` Off, `1` On |
+| `SYST:DMM:CONT[?] WARNDC` | DC threshold in V, 10 to 250 |
+| `SYST:DMM:CONT[?] WARNAC` | AC threshold in V, 10 to 250 |
+| `SYST:DMM:CONT[?] WARNCOLOR` | `0` Default, then the 16 named colors (`SYST:DMM:CONT:OPT? WARNCOLOR`) |
+
+These set the same values as **Measurement → Voltage warning**. The warning is enabled by
+default at 60 V DC and 30 V AC. In V DC or V AC, the yellow triangle appears when the magnitude
+reaches the threshold and clears below 95% of that threshold. OpenOSC HOLD and REL still use
+the live, absolute reading for the warning. An overload or the meter's own HOLD also shows the
+triangle in V and mV, as does the meter's own REL in V. A blank reading in the same function or
+a stale link retains the previous warning. The triangle keeps its colors in every theme. **Reading
+color** also changes the digits and their unit while the warning is active. **Default** uses the
+colors from the current appearance.
+
+The warning depends on the selected measurement function and data reported by the meter. Use a
+suitable measurement procedure to verify the absence of voltage.
+
 ## Multimeter temperature
 
 | Command | Units and choices |

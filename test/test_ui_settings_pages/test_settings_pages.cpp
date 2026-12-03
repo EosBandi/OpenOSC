@@ -413,6 +413,62 @@ void test_thermocouple_settings_keep_the_selected_curve() {
     }
 }
 
+void test_voltage_warning_settings_round_trip() {
+    static char json[PreferencesJson::MaxBytes + 1];
+    Preferences settings, decoded;
+    // The defaults (GitHub #327: on, 60 V DC, 30 V AC, the sign only: the reading keeps its colour) are
+    // not written: older builds never see the key.
+    constexpr uint8_t Own = ColorValue::Inherit;
+    TEST_ASSERT_TRUE(settings.meter.voltageWarning == dmm::VoltageWarning{});
+    TEST_ASSERT_EQUAL_UINT8(Own, settings.meter.voltageWarningColor);
+    size_t bytes = PreferencesJson::encode(settings, json, sizeof json);
+    TEST_ASSERT_GREATER_THAN_UINT(0, bytes);
+    TEST_ASSERT_NULL(std::strstr(json, "\"voltage_warning\""));
+    const struct { bool enabled; uint8_t dc, ac, color; } cases[] = {
+        {false, 120, 50, ColorCatalog::Amber},
+        {true, dmm::VoltageWarning::MinVolts, dmm::VoltageWarning::MaxVolts, Own},
+        {true, 60, 30, ColorCatalog::Red}, // Only the colour differs: still written.
+    };
+    for (const auto &c : cases) {
+        settings.meter.voltageWarning = {c.enabled, c.dc, c.ac};
+        settings.meter.voltageWarningColor = c.color;
+        TEST_ASSERT_TRUE(settings.valid());
+        bytes = PreferencesJson::encode(settings, json, sizeof json);
+        TEST_ASSERT_GREATER_THAN_UINT(0, bytes);
+        TEST_ASSERT_NOT_NULL(std::strstr(json, "\"voltage_warning\""));
+        TEST_ASSERT_TRUE(PreferencesJson::parse(json, bytes, decoded));
+        TEST_ASSERT_TRUE(decoded.meter.voltageWarning == settings.meter.voltageWarning);
+        TEST_ASSERT_EQUAL_UINT8(c.color, decoded.meter.voltageWarningColor);
+    }
+    // A file from before #327 and malformed values: each element keeps its default alone, and the rest
+    // of the file loads (an out-of-range threshold, a custom RGB the setting cannot hold, a wrong type).
+    const struct { const char *value; bool enabled; uint8_t dc, ac, color; } files[] = {
+        {nullptr, true, 60, 30, Own},
+        {"[false,100,40,\"blue\"]", false, 100, 40, ColorCatalog::Blue},
+        {"[false,9,251,\"#112233\"]", false, 60, 30, Own},
+        {"[1,\"70\",33,\"red\"]", true, 60, 33, ColorCatalog::Red},
+        {"[true,60,30,\"default\"]", true, 60, 30, Own},
+        {"[true,60,30,\"pink\"]", true, 60, 30, Own}, // An unknown name keeps the default.
+        {"[false]", false, 60, 30, Own},
+        {"{\"enabled\":false}", true, 60, 30, Own},
+        {"true", true, 60, 30, Own},
+        {"null", true, 60, 30, Own},
+    };
+    for (const auto &f : files) {
+        const int length = f.value
+            ? std::snprintf(json, sizeof json, "{\"schema\":1,\"display\":{\"brightness\":41},\"multimeter\":{\"bar_scale_unit\":false,"
+                                               "\"voltage_warning\":%s}}", f.value)
+            : std::snprintf(json, sizeof json, "{\"schema\":1,\"display\":{\"brightness\":41},\"multimeter\":{\"bar_scale_unit\":false}}");
+        TEST_ASSERT_TRUE_MESSAGE(PreferencesJson::parse(json, size_t(length), decoded), f.value ? f.value : "absent");
+        TEST_ASSERT_EQUAL_UINT(41, decoded.brightness);
+        TEST_ASSERT_FALSE(decoded.meter.barUnit);
+        TEST_ASSERT_EQUAL_MESSAGE(f.enabled, decoded.meter.voltageWarning.enabled, f.value ? f.value : "absent");
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(f.dc, decoded.meter.voltageWarning.dcVolts, f.value ? f.value : "absent");
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(f.ac, decoded.meter.voltageWarning.acVolts, f.value ? f.value : "absent");
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(f.color, decoded.meter.voltageWarningColor, f.value ? f.value : "absent");
+    }
+}
+
 int main() {
     lv_init();
     display = lv_display_create(320, 240);
@@ -438,5 +494,6 @@ int main() {
     RUN_TEST(test_scope_auto_offset_setting_round_trip);
     RUN_TEST(test_power_generator_reference_setting_round_trip);
     RUN_TEST(test_thermocouple_settings_keep_the_selected_curve);
+    RUN_TEST(test_voltage_warning_settings_round_trip);
     return UNITY_END();
 }

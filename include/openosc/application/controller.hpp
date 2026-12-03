@@ -25,6 +25,7 @@
 #include "openosc/ui/editors/meter_appearance_properties.hpp"
 #include "openosc/ui/editors/meter_hold_properties.hpp"
 #include "openosc/ui/editors/meter_log_properties.hpp"
+#include "openosc/ui/editors/meter_voltage_warning_properties.hpp"
 #include "openosc/application/session_browser.hpp"
 #include "openosc/ui/editors/arrangement_properties.hpp"
 #include "openosc/ui/editors/scope_appearance_properties.hpp"
@@ -359,6 +360,11 @@ private:
     // The one path for new hold settings (the panel, SCPI): valid ones saved and applied (a running
     // cycle ends, none starts); the same ones change nothing.
     bool meterHoldSettings(const dmm::HoldSettings &settings, uint32_t now);
+    // Measurement > Voltage warning (GitHub #327, meter_voltage_warning.cpp): each committed field saved at
+    // once, the DMM screen redrawn; Back: the DMM panel on its row. The settings' one path (the panel, SCPI).
+    ui::MeterVoltageWarningProperties meterVoltageWarning() const;
+    void meterVoltageWarningKeys(uint32_t keys, uint32_t now);
+    void applyMeterVoltageWarning(const ui::MeterVoltageWarningProperties &editor, uint32_t now);
     bool meterTemperatureSettings(dmm::TemperatureSettings settings, uint32_t now);
     // Measurement > Session log (GitHub #144, meter_log.cpp): its panel, the start/stop action, the saved
     // sessions' list and trend. The browser (SessionBrowser) exists only while the list is open: it is
@@ -474,7 +480,7 @@ private:
     bool restoreAuto();
     void serviceInstruments(uint32_t now);
     void queuePlotSave(uint32_t now);
-    enum class Panel { None, Display, Trigger, Frequency, Meter, MeterAppearance, MeterHold, MeterLog, Sessions, MeterLayout, ScopeLayout, ScopeColors, Analyze, Decoder, Channel, Acquisition, Measurements, Generator, GeneratorLayout, AwgFiles, Confirmation, Images, Captures, Zero, InterleaveMatch, GainMatch, Bode, Companion };
+    enum class Panel { None, Display, Trigger, Frequency, Meter, MeterAppearance, MeterHold, MeterVoltageWarning, MeterLog, Sessions, MeterLayout, ScopeLayout, ScopeColors, Analyze, Decoder, Channel, Acquisition, Measurements, Generator, GeneratorLayout, AwgFiles, Confirmation, Images, Captures, Zero, InterleaveMatch, GainMatch, Bode, Companion };
     Panel panel_ = Panel::None;
     // Menus over SCPI (GitHub #333, remote/menus.cpp): a host reads a menu's row by its token and sets it
     // through the panel's own list and apply path (MenuRows), and runs Analyze's and the Bode panel's
@@ -492,6 +498,7 @@ private:
     int16_t remoteMeter(const char *name, const MenuRequest &request, uint32_t now);
     int16_t remoteMeterLog(const char *name, const MenuRequest &request, uint32_t now);
     int16_t remoteMeterLook(const char *name, const MenuRequest &request, uint32_t now);
+    int16_t remoteMeterWarning(const char *name, const MenuRequest &request, uint32_t now);
     int16_t remoteMeterLayout(const char *name, const MenuRequest &request, uint32_t now);
     int16_t remoteColors(const char *name, const MenuRequest &request, uint32_t now);
     template<class Block> int16_t remoteLayout(const char *name, const char *prefix, const MenuRequest &request, TextId title,
@@ -564,6 +571,7 @@ private:
     ui::MeterProperties meterEditor_{dmm::Result{}};
     ui::MeterAppearanceProperties appearanceEditor_;
     ui::MeterHoldProperties holdEditor_;
+    ui::MeterVoltageWarningProperties warningEditor_;
     ui::MeterLogProperties logEditor_;
     ui::ArrangementProperties<ScopeBlock> scopeLayout_;
     ui::ArrangementProperties<GeneratorBlock> generatorLayout_;
@@ -651,6 +659,9 @@ private:
     dmm::Function meterGroupLast_[5] = {dmm::Function::Unknown, dmm::Function::Unknown, dmm::Function::Unknown,
                                         dmm::Function::Unknown, dmm::Function::Unknown};
     double lastMeterCharge_ = 0;
+    // The high-voltage warning (GitHub #327) on the latest reading, also under HOLD: a change redraws.
+    dmm::VoltageWarningState meterWarning_;
+    bool lastMeterWarning_ = false;
     dmm::Function meterSelecting() const;
     char lastMeterHoldWord_[16] = ""; // The hold mode's state pill word as last shown.
     const char *saveProblem_ = nullptr, *saveWarned_ = nullptr; // store(): the power-off save's volume, its notice.

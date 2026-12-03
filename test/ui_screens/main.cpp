@@ -16,6 +16,7 @@
 #include "openosc/ui/editors/decoder_properties.hpp"
 #include "openosc/ui/editors/generator_editor.hpp"
 #include "openosc/ui/editors/meter_properties.hpp"
+#include "openosc/ui/editors/meter_voltage_warning_properties.hpp"
 #include "openosc/ui/editors/trigger_editor.hpp"
 #include <cmath>
 #include <cstdio>
@@ -422,6 +423,23 @@ int main(int argc, char **argv) {
         begin("dmm-analog");
         view.multimeter(result, false, DataStatus::Ok, ui::MeterContext{&statistics, nullptr, nullptr, 3, true, 0, 0});
         shot(display);
+        // The high-voltage warning (GitHub #327) at 230 V AC: the bolt after the sign, the digits and
+        // their unit in red, digital and analog.
+        auto mains = result;
+        mains.kind = dmm::Kind::Ac; mains.trueRms = true;
+        mains.primary = {230.4, Quantity::Voltage, DataStatus::Ok};
+        std::strcpy(mains.mainText, "230.4"); mains.rawMagnitude = 2304; mains.decimals = 1;
+        ui::MeterContext warningContext;
+        warningContext.voltageWarning = dmm::VoltageWarning().warns(mains, false);
+        warningContext.warningColor = ColorCatalog::Red;
+        begin("dmm-high-voltage");
+        view.multimeter(mains, false, DataStatus::Ok, warningContext);
+        shot(display);
+        begin("dmm-high-voltage-analog"); // The default: the sign only.
+        warningContext.warningColor = MeterPreferences::DefaultWarningColor;
+        warningContext.display = 3;
+        view.multimeter(mains, false, DataStatus::Ok, warningContext);
+        shot(display);
         begin("dmm-trend");
         dmm::History trend;
         const auto interval = trend.spanUs() / dmm::History::Columns;
@@ -448,6 +466,12 @@ int main(int argc, char **argv) {
         const dmm::TemperatureSettings junction{-100, false, dmm::JunctionSource::Manual, dmm::ThermocoupleType::B};
         ui::MeterProperties meter(result);
         meter.temperature(junction);
+        begin("dmm-voltage-warning-row");
+        view.properties(meter, ui::MeterProperties::VoltageWarning);
+        shot(display);
+        begin("dmm-voltage-warning");
+        view.properties(ui::MeterVoltageWarningProperties(), ui::MeterVoltageWarningProperties::Color);
+        shot(display);
         begin("dmm-thermocouple");
         view.properties(meter, ui::MeterProperties::ThermocoupleType);
         shot(display);

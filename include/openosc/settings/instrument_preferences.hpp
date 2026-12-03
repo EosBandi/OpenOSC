@@ -3,6 +3,7 @@
 #include "openosc/measurement/dmm/hold.hpp"
 #include "openosc/measurement/dmm/log_settings.hpp"
 #include "openosc/measurement/dmm/temperature.hpp"
+#include "openosc/measurement/dmm/voltage_warning.hpp"
 #include <cstdint>
 #include "openosc/acquisition/analysis.hpp"
 #include "openosc/acquisition/readouts.hpp"
@@ -93,6 +94,14 @@ struct MeterPreferences {
     // the mode and its parameters are kept: a cycle or a snapshot never outlives a restart.
     dmm::HoldSettings hold;
     dmm::TemperatureSettings temperature;
+    // Measurement > Voltage warning (GitHub #327): the sign over a dangerous voltage, and the reading's
+    // colour while it shows: a named colour (ColorCatalog), or ColorValue::Inherit for the reading's own,
+    // the default (a colour alone says nothing under a custom look: the sign is the warning).
+    // Four bytes, in what was the tail padding of Preferences: its size stays.
+    static constexpr uint8_t DefaultWarningColor = ColorValue::Inherit;
+    dmm::VoltageWarning voltageWarning;
+    uint8_t voltageWarningColor = DefaultWarningColor;
+    static constexpr bool warningColorValid(uint8_t color) { return color < ColorCatalog::Swatches || color == ColorValue::Inherit; }
     bool analog() const { return display == AnalogDisplay; } // Which of the two orders shows.
     bool hybrid() const { return preset == HybridPreset; }
     // The look the DMM shows: Hybrid's constant, or the Custom look.
@@ -114,7 +123,7 @@ struct MeterPreferences {
     bool valid() const {
         return display < Displays && statistics <= 1 && bar <= 1 && automatic <= 1 && range < 8 && face < Faces && palette < Palettes && preset < Presets &&
                rangeFunction <= MeterFunctionCount && trendSpan < TrendSpans && appearance.valid() && digitalArrangement.valid() && analogArrangement.valid() &&
-               hold.valid() && temperature.valid() && log.valid();
+               hold.valid() && temperature.valid() && log.valid() && voltageWarning.valid() && warningColorValid(voltageWarningColor);
     }
 };
 } // namespace openosc

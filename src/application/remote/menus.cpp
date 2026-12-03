@@ -54,6 +54,9 @@ using LogRow = ui::MeterLogProperties::Row;
 constexpr Token LogTokens[] = {
     {"LOGSTART", LogRow::Action}, {"LOGMODE", LogRow::Mode}, {"LOGINTERVAL", LogRow::Interval}, {"LOGDURATION", LogRow::Duration},
     {"LOGTHRESHOLD", LogRow::Threshold}, {"LOGESTIMATE", LogRow::Estimate}};
+using WarningRow = ui::MeterVoltageWarningProperties::Row;
+constexpr Token WarningTokens[] = {
+    {"WARNING", WarningRow::Enabled}, {"WARNDC", WarningRow::Dc}, {"WARNAC", WarningRow::Ac}, {"WARNCOLOR", WarningRow::Color}};
 using LookRow = ui::MeterAppearanceProperties::Row;
 constexpr Token LookTokens[] = {
     {"LOOKPRESET", LookRow::Preset}, {"LOOKBASE", LookRow::Base}, {"LOOKELEMENT", LookRow::Element}, {"LOOKCOLOR", LookRow::Color},
@@ -96,6 +99,7 @@ int16_t ApplicationController::remoteMenu(scpi::Menu menu, const char *name, con
     case scpi::Menu::Meter:
         if (MenuRows::find(name, LogTokens)) return remoteMeterLog(name, request, now);
         if (MenuRows::find(name, LookTokens)) return remoteMeterLook(name, request, now);
+        if (MenuRows::find(name, WarningTokens)) return remoteMeterWarning(name, request, now);
         return remoteMeter(name, request, now);
     case scpi::Menu::ScopeLayout:
         return remoteLayout(name, "POS", request, TextId::ScopeLayoutTitle, prefs_.scope.arrangement, scopeLayout_, Panel::ScopeLayout, now);
@@ -255,6 +259,19 @@ int16_t ApplicationController::remoteMeterLog(const char *name, const MenuReques
         if (!active && !data_.meterSession().recording()) code = -221; // Not started (said).
     }
     if (panel_ == Panel::MeterLog) { logEditor_ = meterLogProperties(); view_.properties(logEditor_, navigator_); }
+    return code;
+}
+// SYST:DMM:CONT WARN...: Voltage warning (GitHub #327), through its panel's apply path.
+int16_t ApplicationController::remoteMeterWarning(const char *name, const MenuRequest &request, uint32_t now) {
+    const Token *token = MenuRows::find(name, WarningTokens);
+    if (write(request)) cancelPanelEdit(Panel::MeterVoltageWarning, warningEditor_);
+    auto editor = meterVoltageWarning();
+    Outcome outcome;
+    const int16_t code = MenuRows::serve(editor, token->row, request, outcome);
+    if (outcome == Outcome::None) return code;
+    applyMeterVoltageWarning(editor, now);
+    if (panel_ == Panel::MeterVoltageWarning) { warningEditor_ = meterVoltageWarning(); view_.properties(warningEditor_, navigator_); }
+    else refreshMeterPanel(); // The DMM panel's row shows On/Off.
     return code;
 }
 // SYST:DMM:CONT LOOK...: Appearance on the element it edits (LOOKELEMENT selects it, as on the panel).

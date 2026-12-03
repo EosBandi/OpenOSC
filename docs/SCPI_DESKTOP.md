@@ -259,8 +259,9 @@ These set the same values as **Measurement → Voltage warning**. A high-voltage
 the function sign when, in V DC or V AC, the voltage is at or above its threshold. It also appears
 when the voltage on the V jack is unknown: OL in V or mV, or the meter's own REL in V. The warning
 follows the voltage on the probes, also under HOLD, and stays on until the reading falls below 95 %
-of the threshold. With Default, the factory setting, the sign is in the palette's alert color, as
-OL, and the reading keeps its own color. Another color shows the sign and the reading in it.
+of the threshold. The sign is the ISO 7010 electricity warning, a yellow triangle with a black
+bolt, the same on every theme. A color other than Default also shows the reading in that color;
+Default, the factory setting, keeps the reading's own color.
 
 ## Multimeter temperature
 

@@ -20,13 +20,12 @@ bool quantity(S s, Quantity &q) {
 }
 unsigned fontSize(int height) { return height >= 20 ? 24 : 12; }
 int markWidth(int height) { return std::max(6, int(std::lround(height * .56))); }
-int stroke(float scale) { return std::max(1, int(std::ceil(2 * scale))); } // The SVGs' width 2, in pixels.
 // A pen on a symbol box: Tabler coordinates (0..24) scaled to the height, round caps like the SVGs.
 struct Pen {
     lv_layer_t *layer;
     float x, y, scale;
     lv_color_t color;
-    int stroke() const { return ::openosc::ui::stroke(scale); }
+    int stroke() const { return std::max(1, int(std::ceil(2 * scale))); }
     lv_point_precise_t at(float u, float v) const { return {lv_value_precise_t(x + u * scale), lv_value_precise_t(y + v * scale)}; }
     void line(float u1, float v1, float u2, float v2) const {
         lv_draw_line_dsc_t d;
@@ -73,12 +72,15 @@ void resistor(const Pen &p) { // Leads and a six-segment zigzag.
 void capacitor(const Pen &p) { // circuit-capacitor
     p.line(22, 12, 14, 12); p.line(2, 12, 10, 12); p.line(10, 7, 10, 17); p.line(14, 7, 14, 17);
 }
-// bolt: M13 3v7h6l-8 11v-7H5l8-11, its ink from u 5 to 19.
-constexpr float BoltLeft = 5, BoltRight = 19;
-void boltOutline(const Pen &p) {
-    static constexpr float outline[][2] = {{13, 3}, {13, 10}, {19, 10}, {11, 21}, {11, 14}, {5, 14}, {13, 3}};
-    p.polyline(outline, sizeof outline / sizeof *outline);
+void fill(lv_layer_t *layer, lv_point_precise_t a, lv_point_precise_t b, lv_point_precise_t c, uint32_t color) {
+    lv_draw_triangle_dsc_t d;
+    lv_draw_triangle_dsc_init(&d);
+    d.color = lv_color_hex(color);
+    d.p[0] = a; d.p[1] = b; d.p[2] = c;
+    lv_draw_triangle(layer, &d);
 }
+// ISO 7010 W012 "Electricity": safety yellow (ISO 3864-4) and black, as printed by the meter's jacks.
+constexpr uint32_t SafetyYellow = 0xffcc00, SafetyBlack = 0x000000;
 } // namespace
 FunctionSymbols::Symbol FunctionSymbols::of(dmm::Function f, bool beeper) {
     using F = dmm::Function;
@@ -162,13 +164,18 @@ void FunctionSymbols::draw(lv_layer_t *layer, Symbol s, int x, int y, int height
     default: text("?"); break;
     }
 }
-int FunctionSymbols::boltWidth(int height) {
-    const float scale = height / 24.f;
-    return int(std::ceil((BoltRight - BoltLeft) * scale)) + stroke(scale); // With the round caps.
-}
-void FunctionSymbols::bolt(lv_layer_t *layer, int x, int y, int height, lv_color_t color) {
-    const float scale = height / 24.f;
-    const Pen pen{layer, x - BoltLeft * scale + stroke(scale) / 2.f, float(y), scale, color};
-    boltOutline(pen);
+int FunctionSymbols::dangerWidth(int height) { return int(std::lround(2 * height / std::sqrt(3.f))); } // Equilateral.
+// A black triangle, the yellow one inside it a rim's width in, and the bolt in black: the Tabler bolt
+// (M13 3v7h6l-8 11v-7H5l8-11, on its 24 grid) filled as two triangles, in the lower part of the yellow.
+void FunctionSymbols::danger(lv_layer_t *layer, int x, int y, int height) {
+    const auto at = [](float u, float v) { return lv_point_precise_t{lv_value_precise_t(u), lv_value_precise_t(v)}; };
+    const float h = float(height), centre = x + dangerWidth(height) / 2.f, bottom = y + h;
+    fill(layer, at(x, bottom), at(x + dangerWidth(height), bottom), at(centre, y), SafetyBlack);
+    const float rim = std::max(1.5f, h / 16), inner = h - 3 * rim, half = inner / std::sqrt(3.f); // Inset by the rim.
+    fill(layer, at(centre - half, bottom - rim), at(centre + half, bottom - rim), at(centre, bottom - rim - inner), SafetyYellow);
+    const float scale = h * .55f / 18, top = y + h * .36f; // The bolt's 18 units (v 3..21) over 55 % of the height.
+    const auto bolt = [&](float u, float v) { return at(centre + (u - 12) * scale, top + (v - 3) * scale); };
+    fill(layer, bolt(13, 3), bolt(5, 14), bolt(13, 14), SafetyBlack);
+    fill(layer, bolt(11, 10), bolt(19, 10), bolt(11, 21), SafetyBlack);
 }
 } // namespace openosc::ui

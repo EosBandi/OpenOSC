@@ -397,14 +397,14 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     elements.text(ElementId::Unit, state == DataStatus::Overload ? "" : shownUnit);
     const auto function = context.selecting != dmm::Function::Unknown ? context.selecting : dmm::Functions::identify(result);
     // The high-voltage warning (GitHub #327): the digits and their unit in the warning colour (Default:
-    // their own), and the bolt after the function sign in it (Default: the sign's colour); meta() places
-    // the jacks after it.
+    // their own), and the bolt after the function sign in it (Default: the palette's alert colour, as OL
+    // and HOLD); meta() places the jacks after it.
     const bool warning = context.voltageWarning;
     const auto warningColor = ColorValue::named(context.warningColor);
     const uint32_t digits = look_.color(MeterRole::Reading), unitColor = look_.color(MeterRole::Unit);
     Elements::textColor(elements.get(ElementId::Reading), warning ? warningColor.resolve(digits) : digits);
     Elements::textColor(elements.get(ElementId::Unit), warning ? warningColor.resolve(unitColor) : unitColor);
-    host_.functionIcon().warning(warning, warningColor.resolve(look_.color(MeterRole::Function)));
+    host_.functionIcon().warning(warning, warningColor.resolve(look_.palette.alert));
     const char *terminals = dmm::Terminals::forFunction(function);
     // The function as its sign; the row says only what the sign cannot: RMS, the jacks.
     host_.functionIcon().show(function, result.kind == dmm::Kind::DiodeWithBeeper, look_.color(MeterRole::Function));

@@ -17,6 +17,9 @@ struct ScopeKeys {
     Shortcut shortcut = Shortcut::Cursors;
     bool keepZoom = false; // Keep the horizontal zoom through Auto Setup and HOLD timebase changes.
     bool invertScale = false; // Up and Right select smaller divisions on the Scale card (#317).
+    // Auto Setup's vertical offset (#348). Auto: it centres each waveform. Keep 0 V: each enabled channel
+    // keeps its zero line where it was and Auto Setup only scales V/div around it.
+    bool keepOffset = false;
     static constexpr bool available(Shortcut s) {
         return s < Shortcut::Count && (s != Shortcut::Interleave || board::Current::Features.interleaveControl());
     }
@@ -25,7 +28,7 @@ struct ScopeKeys {
     bool valid() const { return automatic < Auto::Count && reset < Reset::Count && available(shortcut); }
     bool operator==(const ScopeKeys &o) const {
         return automatic == o.automatic && reset == o.reset && shortcut == o.shortcut && keepZoom == o.keepZoom &&
-               invertScale == o.invertScale;
+               invertScale == o.invertScale && keepOffset == o.keepOffset;
     }
 };
 } // namespace openosc

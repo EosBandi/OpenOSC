@@ -276,6 +276,76 @@ void test_scope_invert_scale_keys_setting_round_trip() {
     TEST_ASSERT_FALSE(decoded.scope.keys.keepZoom);
 }
 
+// Issue #348: Settings > Display > Scope shortcuts > AUTO vertical offset, right after AUTO key. Auto
+// (centre each waveform) by default and absent from the file; Keep 0 V is saved as keep_offset true. A
+// malformed or missing value keeps Auto and every other key of the file.
+void test_scope_auto_offset_setting_round_trip() {
+    using Page = ui::SettingsPage;
+    using Action = ui::SettingsAction;
+    ui::SettingsMenu settings;
+    settings.open(Page::ScopeKeys, Action::AutoOffset);
+    const auto row = settings.selected();
+    TEST_ASSERT_EQUAL(int(Action::AutoOffset), int(settings.entry(row).action));
+    TEST_ASSERT_EQUAL(int(TextId::SettingsAutoOffset), int(settings.entry(row).name));
+    TEST_ASSERT_TRUE(row > 0);
+    TEST_ASSERT_EQUAL(int(Action::AutoKey), int(settings.entry(row - 1).action));
+    TEST_ASSERT_EQUAL(int(Action::ResetHold), int(settings.entry(row + 1).action));
+
+    Preferences initial, decoded;
+    TEST_ASSERT_FALSE(initial.scope.keys.keepOffset);
+    initial.scope.keys.automatic = ScopeKeys::Auto::Classic;
+    initial.scope.keys.invertScale = true;
+    ui::SettingsProperties rows(settings, initial, initial.scope.runMode);
+    TEST_ASSERT_EQUAL(int(ui::PropertyKind::Choice), int(rows.kind(row)));
+    TEST_ASSERT_EQUAL_UINT(2, rows.options(row));
+    TEST_ASSERT_EQUAL_UINT(0, rows.option(row));
+    char name[32];
+    rows.optionName(row, 0, name, sizeof name);
+    TEST_ASSERT_EQUAL_STRING("Auto", name);
+    rows.optionName(row, 1, name, sizeof name);
+    TEST_ASSERT_EQUAL_STRING("Keep 0 V", name);
+    TEST_ASSERT_FALSE(rows.choose(row, 2));
+    static char json[PreferencesJson::MaxBytes + 1];
+    for (unsigned option : {1u, 0u}) {
+        TEST_ASSERT_TRUE(rows.choose(row, option));
+        TEST_ASSERT_EQUAL(option != 0, rows.preferences().scope.keys.keepOffset);
+        TEST_ASSERT_EQUAL_UINT(option, rows.option(row));
+        const size_t bytes = PreferencesJson::encode(rows.preferences(), json, sizeof json);
+        TEST_ASSERT_GREATER_THAN_UINT(0, bytes);
+        TEST_ASSERT_EQUAL(option != 0, std::strstr(json, "\"keep_offset\"") != nullptr);
+        TEST_ASSERT_TRUE(PreferencesJson::parse(json, bytes, decoded));
+        TEST_ASSERT_EQUAL(option != 0, decoded.scope.keys.keepOffset);
+        TEST_ASSERT_TRUE(decoded.scope.keys.invertScale); // The neighbouring keys stay as they were.
+        TEST_ASSERT_EQUAL(int(ScopeKeys::Auto::Classic), int(decoded.scope.keys.automatic));
+        TEST_ASSERT_TRUE(decoded.scope.keys == rows.preferences().scope.keys);
+    }
+    // ScopeKeys::operator== sees the new field (the settings flow compares before saving).
+    ScopeKeys a, b;
+    b.keepOffset = true;
+    TEST_ASSERT_FALSE(a == b);
+
+    // A file from before #348 (no key) and malformed values: Auto, and the rest of the file loads.
+    const char *values[] = {nullptr, "false", "\"keep\"", "1", "null", "{}", "[true]"};
+    for (const char *value : values) {
+        const int bytes = value
+            ? std::snprintf(json, sizeof json,
+                  "{\"schema\":1,\"display\":{\"brightness\":41},\"scope\":{\"keys\":{\"auto\":\"classic\","
+                  "\"keep_zoom\":true,\"keep_offset\":%s}}}", value)
+            : std::snprintf(json, sizeof json,
+                  "{\"schema\":1,\"display\":{\"brightness\":41},\"scope\":{\"keys\":{\"auto\":\"classic\",\"keep_zoom\":true}}}");
+        TEST_ASSERT_TRUE(PreferencesJson::parse(json, size_t(bytes), decoded));
+        TEST_ASSERT_FALSE(decoded.scope.keys.keepOffset);
+        TEST_ASSERT_TRUE(decoded.scope.keys.keepZoom);
+        TEST_ASSERT_EQUAL(int(ScopeKeys::Auto::Classic), int(decoded.scope.keys.automatic));
+        TEST_ASSERT_EQUAL_UINT(41, decoded.brightness);
+    }
+    const char on[] = R"({"schema":1,"scope":{"keys":{"keep_offset":true}}})";
+    TEST_ASSERT_TRUE(PreferencesJson::parse(on, sizeof on - 1, decoded));
+    TEST_ASSERT_TRUE(decoded.scope.keys.keepOffset);
+    TEST_ASSERT_FALSE(decoded.scope.keys.keepZoom);
+    TEST_ASSERT_EQUAL(int(ScopeKeys::Auto::Quick), int(decoded.scope.keys.automatic));
+}
+
 // Issue #362: Settings > Device > Power > 1 kHz reference, after Generator at startup. On by default; the
 // toggle changes only the automatic reference square, never the manual generator settings, and is saved.
 void test_power_generator_reference_setting_round_trip() {
@@ -365,6 +435,7 @@ int main() {
     RUN_TEST(test_dmm_function_memory_setting_round_trip);
     RUN_TEST(test_scope_keep_zoom_setting_round_trip);
     RUN_TEST(test_scope_invert_scale_keys_setting_round_trip);
+    RUN_TEST(test_scope_auto_offset_setting_round_trip);
     RUN_TEST(test_power_generator_reference_setting_round_trip);
     RUN_TEST(test_thermocouple_settings_keep_the_selected_curve);
     return UNITY_END();

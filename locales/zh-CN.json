@@ -111,6 +111,8 @@
         "settings_reading_digits_size": "读数字号",
         "settings_dmm_remember_function": "DMM：恢复上次功能",
         "settings_auto_key": "AUTO 键",
+        "settings_auto_offset": "AUTO 偏移",
+        "auto_offset_keep_zero": "保持 0 V",
         "settings_f2_hold": "长按 F2",
         "settings_f4_hold": "长按 F4",
         "settings_keep_scope_zoom": "保留缩放",

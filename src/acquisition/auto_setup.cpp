@@ -2,9 +2,11 @@
 #include <algorithm>
 
 namespace openosc::scope {
-void AutoSetup::begin(const ScopeRequest &request,unsigned channel,uint32_t now,uint8_t verticalDivisions) {
+void AutoSetup::begin(const ScopeRequest &request,unsigned channel,uint32_t now,uint8_t verticalDivisions,bool keepOffset) {
     original_=trial_=request;
     verticalDivisions_ = std::max<uint8_t>(2, verticalDivisions);
+    keepOffset_ = keepOffset;
+    minimumRange_[0] = minimumRange_[1] = 0;
     // The source: the trigger's own channel while it is enabled (the one the user triggers on, whatever
     // channel the keys select now), else the selected one, else the enabled one.
     const unsigned source=unsigned(request.trigger.channel);
@@ -20,7 +22,7 @@ void AutoSetup::begin(const ScopeRequest &request,unsigned channel,uint32_t now,
     trial_.rollAuto=false;
     for (unsigned c=0;c<2;++c) if (trial_.frontend.enabled[c]) {
         trial_.frontend.range[c]=VoltageRanges::Count-1;
-        trial_.frontend.position[c]=80;
+        if (!keepOffset_) trial_.frontend.position[c]=80;
     }
     state_=State::Searching; attempts_=0; hasSequence_=timing_=verified_=provisional_=counterRejected_=false;
     counterWait_=CounterWait::None;

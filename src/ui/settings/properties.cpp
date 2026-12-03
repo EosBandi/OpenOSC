@@ -70,7 +70,8 @@ PropertyKind SettingsProperties::kind(unsigned row) const {
     case Action::BatteryDisplay: case Action::RunProfile: case Action::BufferSize:
     case Action::BacklightTimeout: case Action::BacklightIdleLevel: case Action::PowerOffTimeout: case Action::MeasurementWake:
     case Action::GeneratorStartup: case Action::UsbController: case Action::Interleave:
-    case Action::AutoKey: case Action::ResetHold: case Action::ShortcutHold: case Action::MeterReadingSize: case Action::Language: return PropertyKind::Choice;
+    case Action::AutoKey: case Action::AutoOffset: case Action::ResetHold: case Action::ShortcutHold: case Action::MeterReadingSize: case Action::Language:
+        return PropertyKind::Choice;
     case Action::TooltipCritical: return PropertyKind::Info; // Always on: nothing to choose.
     default: return tooltipRow(entry.action) ? PropertyKind::Choice : PropertyKind::Action;
     }
@@ -82,7 +83,8 @@ unsigned SettingsProperties::options(unsigned row) const {
     case Action::Language: return i18n::languageCount();
     case Action::ShowFps: return 3;
     case Action::ClockIndicator: case Action::SwapChannels: case Action::MeterReadingSize: case Action::MeterRememberFunction: return 2;
-    case Action::PanDirection: case Action::MenuLeftKey: case Action::KeepScopeZoom: case Action::InvertScaleKeys: case Action::GeneratorReference: return 2;
+    case Action::PanDirection: case Action::MenuLeftKey: case Action::KeepScopeZoom: case Action::InvertScaleKeys: case Action::GeneratorReference:
+    case Action::AutoOffset: return 2;
     case Action::MenuContrast: return MenuContrastCount;
     case Action::HoldTime: return 3;
     case Action::BatteryDisplay: return 3;
@@ -111,6 +113,7 @@ unsigned SettingsProperties::option(unsigned row) const {
     case Action::MeterRememberFunction: return prefs_.meterRememberFunction;
     case Action::KeepScopeZoom: return prefs_.scope.keys.keepZoom;
     case Action::InvertScaleKeys: return prefs_.scope.keys.invertScale;
+    case Action::AutoOffset: return prefs_.scope.keys.keepOffset;
     case Action::GeneratorReference: return prefs_.generatorReference != 0;
     case Action::SwapChannels: return prefs_.swapChannels;
     case Action::PanDirection: return prefs_.panReverse;
@@ -143,6 +146,7 @@ void SettingsProperties::optionName(unsigned row, unsigned index, char *output, 
     case Action::PanDirection: text(index ? TextId::PanMoveWaveform : TextId::PanMoveView); break;
     case Action::MeterReadingSize: text(index ? TextId::ReadingLarge : TextId::ReadingNormal); break;
     case Action::MenuLeftKey: text(index ? TextId::LeftKeyStep : TextId::Back); break;
+    case Action::AutoOffset: text(index ? TextId::AutoOffsetKeepZero : TextId::Auto); break;
     case Action::MenuContrast: text(MenuContrastNames[index % MenuContrastCount]); break;
     case Action::ClockIndicator: case Action::SwapChannels: case Action::MeterRememberFunction: case Action::KeepScopeZoom:
     case Action::InvertScaleKeys: case Action::GeneratorReference: case Action::TooltipUsage: case Action::TooltipUnavailable: case Action::TooltipProgress:
@@ -273,6 +277,7 @@ bool SettingsProperties::choose(unsigned row, unsigned index) {
     case Action::MeterRememberFunction: prefs_.meterRememberFunction = index != 0; break;
     case Action::KeepScopeZoom: prefs_.scope.keys.keepZoom = index != 0; break;
     case Action::InvertScaleKeys: prefs_.scope.keys.invertScale = index != 0; break;
+    case Action::AutoOffset: prefs_.scope.keys.keepOffset = index != 0; break;
     case Action::GeneratorReference: prefs_.generatorReference = index != 0; break;
     case Action::SwapChannels: prefs_.swapChannels = index; break;
     case Action::PanDirection: prefs_.panReverse = index; break;

@@ -10,6 +10,59 @@ namespace {
 constexpr int CentrePosition = 80, LinesPerDivision = 20, OffsetDivisions = 4;
 // Ignore small position changes caused by noisy extrema.
 constexpr int PositionTolerance = 4;
+constexpr int ClippingCode = 125;
+
+unsigned fixedOffsetRange(const ChannelMetadata &channel, unsigned range, unsigned minimumRange, int position,
+                          uint8_t verticalDivisions, double low, double high) {
+    const double offset = double(position - CentrePosition) / LinesPerDivision;
+    const double halfHeight = verticalDivisions / 2.0;
+    const double bottom = offset - halfHeight, top = offset + halfHeight;
+    const double millivoltsPerCode = channel.voltsPerCode * 1000;
+    const double divisionsPerCode = millivoltsPerCode / VoltageRanges::millivolts(range);
+    constexpr int TargetCode = 120;
+    const auto insideAdc = [&](double division, int codeLimit, double uncertainty) {
+        const double millivolts = divisionsPerCode * division;
+        return low - uncertainty >= (-codeLimit - channel.zeroCode) * millivolts &&
+               high + uncertainty <= (codeLimit - channel.zeroCode) * millivolts;
+    };
+    if (bottom >= 0 || top <= 0) {
+        // When zero is at or beyond the plot edge, try each ADC-safe range against the
+        // actual visible interval. A finer scale may bring more of the trace into view.
+        unsigned next = range;
+        double best = 0;
+        const double lowBound = low - millivoltsPerCode, highBound = high + millivoltsPerCode;
+        const auto visibleSpan = [&](double division) {
+            return std::min(highBound, top * division) - std::max(lowBound, bottom * division);
+        };
+        for (unsigned candidate = minimumRange; candidate < VoltageRanges::Count; ++candidate) {
+            const double division = VoltageRanges::millivolts(candidate);
+            if (candidate != range && !insideAdc(division, TargetCode, millivoltsPerCode)) continue;
+            const double visible = visibleSpan(division);
+            // Only go coarser when the extra visible span exceeds the resolution of both ranges.
+            const double resolution = std::max(millivoltsPerCode, divisionsPerCode * division);
+            if (visible > (best > 0 ? best + resolution : 0)) { best = visible; next = candidate; }
+        }
+        if (best > 0) {
+            // Each range quantizes both endpoints. Keep the finer range when a coarser
+            // one would gain only the combined uncertainty in those measurements.
+            const double uncertainty = 2 * (millivoltsPerCode + divisionsPerCode * VoltageRanges::millivolts(next));
+            if (next > range && visibleSpan(VoltageRanges::millivolts(range)) + uncertainty >= best) return range;
+            return next;
+        }
+    }
+    // Allow a small excursion across an edge so a slight crossing of zero still uses the plot.
+    const double above = std::max(.25, top), below = std::max(.25, -bottom);
+    const auto fits = [&](unsigned candidate, double fraction, int codeLimit, double uncertainty) {
+        const double division = VoltageRanges::millivolts(candidate);
+        return high + uncertainty <= above * fraction * division && low - uncertainty >= -below * fraction * division &&
+               insideAdc(division, codeLimit, uncertainty);
+    };
+    unsigned next = minimumRange;
+    // Leave room for quantization and ADC gain differences when trying a finer range.
+    while (next + 1 < VoltageRanges::Count && !fits(next, .75, TargetCode, millivoltsPerCode)) ++next;
+    if (next > range && fits(range, .875, ClippingCode, 0)) return range;
+    return next;
+}
 } // namespace
 
 bool AutoSetup::vertical(const FrameView &frame,SignalSummary (&summaries)[2],uint8_t &usable) {
@@ -32,16 +85,24 @@ bool AutoSetup::vertical(const FrameView &frame,SignalSummary (&summaries)[2],ui
         // A shorter trial follows the trigger source's period. A slower signal
         // on the other channel may show just one plateau, so keep its survey range.
         const bool adjust = c == channel_ || trial_.timebaseNs >= SurveyTimebaseNs;
-        if (s.minimum<=-125 || s.maximum>=125) {
-            if (adjust && range+1<VoltageRanges::Count) { ++range; change=true; }
-            else clipped|=1U<<c;
+        if (s.minimum<=-ClippingCode || s.maximum>=ClippingCode) {
+            if (adjust && range+1<VoltageRanges::Count) {
+                ++range;
+                // A different range may have a different calibrated ADC zero. With a fixed
+                // position, don't retry a finer range whose capture already clipped.
+                if (keepOffset_) minimumRange_[c] = range;
+                change=true;
+            } else clipped|=1U<<c;
             continue;
         }
         const double peak=std::max(std::abs(s.minimum-channel.zeroCode),std::abs(s.maximum-channel.zeroCode));
         if (s.maximum-s.minimum<4 && peak<4) {
             // Below 4 codes the signal is under 4 codes' worth: go straight to the range that would
             // show that much within the display's target height, not one step.
-            if (adjust && range) { range=std::min(range-1,rangeFor(4*channel.voltsPerCode*1000)); change=true; }
+            if (adjust && range > minimumRange_[c]) {
+                range = std::clamp(rangeFor(4*channel.voltsPerCode*1000), unsigned(minimumRange_[c]), range-1);
+                change = true;
+            }
             continue;
         }
         usable|=1U<<c;
@@ -51,6 +112,11 @@ bool AutoSetup::vertical(const FrameView &frame,SignalSummary (&summaries)[2],ui
         // record's resolution. Near a boundary, confirm the finer range with another capture.
         const double millivoltsPerCode=channel.voltsPerCode*1000;
         const double low=(s.minimum-channel.zeroCode)*millivoltsPerCode, high=(s.maximum-channel.zeroCode)*millivoltsPerCode;
+        if (keepOffset_) {
+            const unsigned next = fixedOffsetRange(channel, range, minimumRange_[c], position, verticalDivisions_, low, high);
+            if (next != range) { range = next; change = true; }
+            continue;
+        }
         const double span=high-low, middle=(high+low)/2;
         const double zeroExtent=peak*millivoltsPerCode, centredExtent=span/2;
         // The offset can bring a signal into view even when its midpoint cannot reach the centre.

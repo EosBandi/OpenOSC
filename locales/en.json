@@ -161,6 +161,14 @@
         "settings_reading_digits_size": "Reading digits size",
         "settings_dmm_remember_function": "DMM: remember function",
         "settings_auto_key": "AUTO key",
+        "settings_auto_offset": {
+            "full": "AUTO vertical offset",
+            "note": "Scope shortcuts row: whether Auto Setup centres each waveform (Auto) or keeps its 0 V line"
+        },
+        "auto_offset_keep_zero": {
+            "full": "Keep 0 V",
+            "note": "AUTO vertical offset choice: Auto Setup scales V/div around each channel's 0 V line"
+        },
         "settings_f2_hold": "F2 hold",
         "settings_f4_hold": "F4 hold",
         "settings_keep_scope_zoom": "Keep zoom",

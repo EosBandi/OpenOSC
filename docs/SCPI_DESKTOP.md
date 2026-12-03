@@ -206,6 +206,12 @@ An unknown `DMM:` command answers `-113`. Use `DMM:AUTO` for the DMM's automatic
 `AUToscale` for the scope's Auto Setup. In the scope profile `AUTO` is the short form of
 `AUToscale`. In the DMM profile it selects the DMM's automatic range, as it always has.
 
+By default, scope Auto Setup can move each channel's vertical 0 V reference to centre its waveform.
+`SYST:SET "scope.keys.keep_offset",ON` keeps the vertical 0 V position set for each channel while Auto Setup
+chooses V/div and time/div. This is **Keep 0 V** under **Settings → Display → Scope shortcuts →
+AUTO vertical offset**. Use `OFF` to restore the default **Auto** behaviour.
+With 0 V at or beyond a grid edge, part of a waveform may stay outside the visible plot.
+
 The profile is the one in force when parallel mode turns on. `*IDN?` keeps that identity
 (`DS1052` or `XDM1041`), and the unprefixed commands keep following it. A new session on
 the same device gets the same profile. While parallel mode is on, `SYST:MODE` changes only

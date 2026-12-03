@@ -150,6 +150,11 @@
         },
         "settings_dmm_remember_function": "DMM: памʼятати функцію",
         "settings_auto_key": "Клавіша AUTO",
+        "settings_auto_offset": {
+            "full": "Вертикальне зміщення AUTO",
+            "short": "Зміщення AUTO"
+        },
+        "auto_offset_keep_zero": "Зберігати 0 V",
         "settings_f2_hold": "Утримання F2",
         "settings_f4_hold": "Утримання F4",
         "settings_keep_scope_zoom": "Зберігати масштаб",

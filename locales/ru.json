@@ -147,6 +147,11 @@
         },
         "settings_dmm_remember_function": "DMM: запоминать функцию",
         "settings_auto_key": "Клавиша AUTO",
+        "settings_auto_offset": {
+            "full": "Вертикальное смещение AUTO",
+            "short": "Смещение AUTO"
+        },
+        "auto_offset_keep_zero": "Сохранять 0 V",
         "settings_f2_hold": "Удержание F2",
         "settings_f4_hold": "Удержание F4",
         "settings_keep_scope_zoom": "Сохранять зум",

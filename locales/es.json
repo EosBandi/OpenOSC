@@ -195,6 +195,11 @@
         },
         "settings_dmm_remember_function": "DMM: recordar función",
         "settings_auto_key": "Tecla AUTO",
+        "settings_auto_offset": {
+            "full": "Desplazamiento vertical AUTO",
+            "short": "Despl. vertical AUTO"
+        },
+        "auto_offset_keep_zero": "Mantener 0 V",
         "settings_f2_hold": "F2 mantenida",
         "settings_f4_hold": "F4 mantenida",
         "settings_keep_scope_zoom": "Conservar zoom",

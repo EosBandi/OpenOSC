@@ -58,6 +58,8 @@ constexpr Setting Settings[] = {
     {"display.swap_channels", Kind::Bool, 0, nullptr, nullptr, [](P &t, const P &f) { t.swapChannels = f.swapChannels; }, nullptr},
     {"scope.keys.auto", Kind::Name, 0, nullptr, nullptr, [](P &t, const P &f) { t.scope.keys.automatic = f.scope.keys.automatic; },
      [](P &v, unsigned i) { return indexed(v.scope.keys.automatic, i, unsigned(ScopeKeys::Auto::Count)); }},
+    {"scope.keys.keep_offset", Kind::Bool, 0, "false", nullptr,
+     [](P &t, const P &f) { t.scope.keys.keepOffset = f.scope.keys.keepOffset; }, nullptr},
     {"scope.keys.f2_hold", Kind::Name, 0, nullptr, nullptr, [](P &t, const P &f) { t.scope.keys.reset = f.scope.keys.reset; },
      [](P &v, unsigned i) { return indexed(v.scope.keys.reset, i, unsigned(ScopeKeys::Reset::Count)); }},
     {"scope.keys.f4_hold", Kind::Name, 0, nullptr, nullptr, [](P &t, const P &f) { t.scope.keys.shortcut = f.scope.keys.shortcut; },

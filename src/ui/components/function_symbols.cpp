@@ -20,12 +20,13 @@ bool quantity(S s, Quantity &q) {
 }
 unsigned fontSize(int height) { return height >= 20 ? 24 : 12; }
 int markWidth(int height) { return std::max(6, int(std::lround(height * .56))); }
+int stroke(float scale) { return std::max(1, int(std::ceil(2 * scale))); } // The SVGs' width 2, in pixels.
 // A pen on a symbol box: Tabler coordinates (0..24) scaled to the height, round caps like the SVGs.
 struct Pen {
     lv_layer_t *layer;
     float x, y, scale;
     lv_color_t color;
-    int stroke() const { return std::max(1, int(std::ceil(2 * scale))); }
+    int stroke() const { return ::openosc::ui::stroke(scale); }
     lv_point_precise_t at(float u, float v) const { return {lv_value_precise_t(x + u * scale), lv_value_precise_t(y + v * scale)}; }
     void line(float u1, float v1, float u2, float v2) const {
         lv_draw_line_dsc_t d;
@@ -163,11 +164,11 @@ void FunctionSymbols::draw(lv_layer_t *layer, Symbol s, int x, int y, int height
 }
 int FunctionSymbols::boltWidth(int height) {
     const float scale = height / 24.f;
-    return int(std::ceil((BoltRight - BoltLeft) * scale)) + std::max(1, int(std::ceil(2 * scale))); // With the round caps.
+    return int(std::ceil((BoltRight - BoltLeft) * scale)) + stroke(scale); // With the round caps.
 }
 void FunctionSymbols::bolt(lv_layer_t *layer, int x, int y, int height, lv_color_t color) {
     const float scale = height / 24.f;
-    const Pen pen{layer, x - BoltLeft * scale + std::max(1, int(std::ceil(2 * scale))) / 2.f, float(y), scale, color};
+    const Pen pen{layer, x - BoltLeft * scale + stroke(scale) / 2.f, float(y), scale, color};
     boltOutline(pen);
 }
 } // namespace openosc::ui

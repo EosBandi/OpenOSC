@@ -271,6 +271,7 @@ int16_t ApplicationController::remoteMeterWarning(const char *name, const MenuRe
     if (outcome == Outcome::None) return code;
     applyMeterVoltageWarning(editor, now);
     if (panel_ == Panel::MeterVoltageWarning) { warningEditor_ = meterVoltageWarning(); view_.properties(warningEditor_, navigator_); }
+    else refreshMeterPanel(); // The DMM panel's row shows On/Off.
     return code;
 }
 // SYST:DMM:CONT LOOK...: Appearance on the element it edits (LOOKELEMENT selects it, as on the panel).

@@ -328,6 +328,7 @@ bool ApplicationController::applyGenerator(const generator::Settings &settings, 
     case Panel::Meter: meterPanelKeys(keys, now); break;
     case Panel::MeterAppearance: meterAppearanceKeys(keys, now); break;
     case Panel::MeterHold: meterHoldKeys(keys, now); break;
+    case Panel::MeterVoltageWarning: meterVoltageWarningKeys(keys, now); break;
     case Panel::MeterLog: meterLogKeys(keys, now); break;
     case Panel::Sessions: break; // onKeys hands it its keys (sessionKeys).
     case Panel::MeterLayout: meterLayoutKeys(keys, now); break;

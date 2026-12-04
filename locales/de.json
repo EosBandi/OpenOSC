@@ -104,6 +104,7 @@
     "settings_pan_direction": "Verschieberichtung",
     "settings_left_key_in_menus": "Linke Taste in Menüs",
     "settings_swap_ch1_ch2": "CH1/CH2 tauschen",
+    "settings_adjustment_popups": {"full": "Einblendungen beim Einstellen", "short": "Einblendungen"},
     "settings_scope_shortcuts": "Oszilloskop-Kurzbefehle",
     "settings_generator_layout": "Generator-Layout",
     "settings_tooltips": "Meldungen",
@@ -518,6 +519,7 @@
     "controls_fft_remove_dc": "DC-Anteil der FFT entfernen",
     "controls_fft_full_rate": "Volle FFT-Abtastrate",
     "controls_fft_averages": "FFT-Mittelungen",
+    "controls_fft_thd": "THD",
     "controls_counter_source": "Zähler",
     "controls_counter_average": "Gemittelte Messwerte",
     "controls_counter_decimals": "Dezimalstellen",
@@ -1470,6 +1472,7 @@
     "match_median_improvement": "Median-Verbesserung",
     "match_reference": "Referenz",
     "match_reference_frequency": "Referenzfrequenz",
+    "match_sine_error_limit": "Sinusfehler / Limit",
     "match_passed": "{count} bestanden",
     "match_fit_step": {
       "full": "Anpassung {step}/{steps}"
@@ -1563,6 +1566,7 @@
     "boot_guard_not_confirmed_saved": "Start von 360 MHz nicht bestätigt; Betriebsmodus auf 200 MHz gesetzt",
     "pretrigger_value": "Pretrigger {value}",
     "pretrigger_for_run": "Pretrigger {value} für RUN",
+    "adjustment_for_run": "{parameter} für RUN",
     "pretrigger_at_maximum": "Pretrigger bei 100 %",
     "pretrigger_at_minimum": "Pretrigger bei 0 %",
     "midpoint_needs_capture": "50 % benötigt eine abgeschlossene Kanalerfassung",

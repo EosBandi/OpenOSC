@@ -14,9 +14,8 @@ namespace openosc::ui {
 // of magnitude. For other readings, like the bar, the needle shows the magnitude and a separate
 // minus at the lower left, before the scale in reading order, marks a negative reading; OL pegs it
 // right in the alert colour; no data lets it fall back to zero; stale and HOLD keep it where it is and say so (after the minus).
-// Its marking is the secondary reading (AC frequency, charge), right-aligned in the top right corner,
-// which the arc, the ticks and the needle never reach and the numbers leave free (the jacks are the
-// screen's text above it).
+// A lone frequency or charge stays under the jacks. A frequency/dBm pair shares the dial's line
+// under the range, which the REL reference uses in relative mode.
 // service() advances the needle by the real elapsed time and invalidates only the needle's
 // old and new strip, at most once per FrameMs; hidden or settled, it costs nothing.
 class AnalogDial {
@@ -46,16 +45,18 @@ public:
     dmm::CountScale counts() const { return counts_; }
     const char *label(unsigned major) const { return labels_[major]; } // 0..counts().labels() - 1
     const char *legend() const { return legend_; }
-    // The secondary reading ("60.00Hz"), in `color`; "" for none.
-    void marking(const char *text, uint32_t color);
+    void marking(const char *text, uint32_t color, const char *dbm = "");
     // The marking's row from the face's top (default MarkingY): just under the jacks above it.
     void markingRow(int y) { if (y != markingY_) { markingY_ = y; if (shown()) lv_obj_invalidate(object_); } }
     const char *marking() const { return marking_; }
+    const char *dbmMarking() const { return dbm_; }
     // The range mode (AUTO/MANUAL) and the range centred under the unit as one row, each in its own
     // colour (MeterSummary's meta texts), the REL reference centred under them; "" for none.
     void range(const char *mode, uint32_t modeColor, const char *range, uint32_t rangeColor, const char *relative = "");
     static constexpr int RangeGap = 5, RangeFont = 12, RangeHeight = 14;
     lv_area_t markingArea() const;           // Its text's extent on the screen (empty text: zero width).
+    lv_area_t dbmArea() const;
+    const lv_font_t *markingFont() const;
     // A number's label box (its text's width and line height, drawn centred) and the ink of its glyphs
     // in it (GitHub #112). The ink stays inside the face and outside clearRadius(): clear of the arc,
     // the overload zone, the ticks and the needle's whole sweep, whatever the label's length or font.
@@ -80,6 +81,11 @@ public:
     static float angle(float fraction) { return (fraction * 2 - 1) * HalfAngle; }
 
 private:
+    struct MarkingLine {
+        lv_area_t secondary, dbm;
+        const lv_font_t *font;
+    };
+    MarkingLine markingLine(const lv_area_t &face) const;
     struct Geometry { float px, py, radius; };
     Geometry geometry() const;
     // Single-line labels use the 12 px fonts. Even the longest formatted number is under
@@ -102,7 +108,7 @@ private:
     unsigned decimals_ = 256; // Nothing labelled yet.
     dmm::CountScale counts_ = dmm::BoardScale;
     // The supported counts and up to six decimal places fit within ten characters, including a sign.
-    char labels_[dmm::MaxScaleLabels][11]{}, legend_[16]{}, marking_[24]{};
+    char labels_[dmm::MaxScaleLabels][11]{}, legend_[16]{}, marking_[24]{}, dbm_[32]{};
     char mode_[12]{}, range_[48]{}, relative_[48]{};
     uint32_t modeColor_ = 0, rangeColor_ = 0, markingColor_ = 0xffffff;
     int markingY_ = MarkingY;

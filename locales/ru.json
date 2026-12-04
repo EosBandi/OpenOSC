@@ -133,6 +133,7 @@
             "short": "Влево в меню"
         },
         "settings_swap_ch1_ch2": "Поменять CH1/CH2",
+        "settings_adjustment_popups": {"full": "Всплывающие значения настройки", "short": "Всплывающие значения"},
         "settings_scope_shortcuts": {
             "full": "Быстрые клавиши осциллографа",
             "short": "Клавиши осциллографа"
@@ -1129,6 +1130,7 @@
         "match_median_improvement": "Медианное улучшение",
         "match_reference": "Опорное",
         "match_reference_frequency": "Опорная частота",
+        "match_sine_error_limit": "Ошибка синуса / предел",
         "match_passed": "Пройдено: {count}",
         "match_fit_step": "Подгонка {step}/{steps}",
         "match_check_step": "Проверка {step}/{steps}",
@@ -1296,6 +1298,7 @@
         "boot_guard_not_confirmed_saved": "Старт на 360 MHz не подтверждён; задано тактирование 200 MHz",
         "pretrigger_value": "Предзапуск {value}",
         "pretrigger_for_run": "Предзапуск {value} для RUN",
+        "adjustment_for_run": "{parameter} для RUN",
         "pretrigger_at_maximum": "Предзапуск 100%",
         "pretrigger_at_minimum": "Предзапуск 0%",
         "midpoint_needs_capture": "Для 50% нужна завершённая запись канала",
@@ -1464,6 +1467,7 @@
             "short": "FFT полная частота"
         },
         "controls_fft_averages": "Усреднение FFT",
+        "controls_fft_thd": "THD",
         "controls_counter_source": "Счётчик",
         "controls_counter_average": "Усреднение показаний",
         "controls_counter_decimals": "Десятичные знаки",

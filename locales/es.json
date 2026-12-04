@@ -178,6 +178,7 @@
             "short": "Izquierda en menús"
         },
         "settings_swap_ch1_ch2": "Intercambiar CH1/CH2",
+        "settings_adjustment_popups": {"full": "Ventanas emergentes de ajuste", "short": "Emergentes de ajuste"},
         "settings_scope_shortcuts": {
             "full": "Atajos del osciloscopio",
             "short": "Atajos osciloscopio"
@@ -1520,6 +1521,7 @@
         },
         "match_reference": "Referencia",
         "match_reference_frequency": "Frecuencia de referencia",
+        "match_sine_error_limit": "Error del seno / límite",
         "match_passed": "{count} superadas",
         "match_fit_step": "Ajuste {step}/{steps}",
         "match_check_step": "Prueba {step}/{steps}",
@@ -1808,6 +1810,7 @@
         "boot_guard_not_confirmed_saved": "Arranque a 360 MHz sin confirmar; modo de reloj fijado a 200 MHz",
         "pretrigger_value": "Predisparo {value}",
         "pretrigger_for_run": "Predisparo {value} para RUN",
+        "adjustment_for_run": "{parameter} para RUN",
         "pretrigger_at_maximum": "Predisparo al 100%",
         "pretrigger_at_minimum": "Predisparo al 0%",
         "midpoint_needs_capture": "50% requiere una captura de canal completa",
@@ -2084,6 +2087,7 @@
             "short": "FFT vel. completa"
         },
         "controls_fft_averages": "Promedios FFT",
+        "controls_fft_thd": "THD",
         "controls_counter_source": "Contador",
         "controls_counter_average": {
             "full": "Lecturas promediadas",

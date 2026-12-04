@@ -14,6 +14,8 @@ namespace {
 // The notice: two lines of IBM Plex 12 over the cards, grown upward to the status bar for a longer one.
 constexpr int ToastX = 8, ToastWidth = 304, ToastHeight = 40, ToastPadding = 4, ToastBottom = 218;
 constexpr int ToastTallest = ToastBottom - ui::StatusBarLayout::Height;
+constexpr int AdjustmentWidth = 176, AdjustmentHeight = 54;
+constexpr uint32_t AdjustmentDuration = 1250;
 }
 void ApplicationView::build(const Theme &theme) {
     const auto shell = host_.shell(); // A rebuild: the screen in front, restored below.
@@ -22,6 +24,8 @@ void ApplicationView::build(const Theme &theme) {
     previewMenuIndex_ = -1;
     menuContent_.reset(); menuRetained_=false; draftPreviewObject_=nullptr; menuUptime_=nullptr; sessionTrendLive_=false;
     if (toast_) lv_obj_delete(toast_);
+    if (adjustment_) lv_obj_delete(adjustment_);
+    adjustment_ = adjustmentTitle_ = adjustmentValue_ = nullptr;
     if (generatorIndicator_) lv_obj_delete(generatorIndicator_);
     if (usbIndicator_) lv_obj_delete(usbIndicator_);
     if (fps_) lv_obj_delete(fps_);
@@ -267,6 +271,7 @@ void ApplicationView::multimeter(const dmm::Result &result, bool held, DataStatu
 }
 void ApplicationView::scopeAppearance(const ScopeAppearance &appearance) {
     if (!appearance.valid() || appearance == scopeAppearance_) return;
+    dismissAdjustment();
     scopeAppearance_ = appearance;
     if (!theme_) return;
     applyScopeTheme(true);
@@ -314,6 +319,7 @@ void ApplicationView::applyScopeTheme(bool apply) {
 }
 void ApplicationView::measurement(const ApplicationState &state) {
     if (unsigned(state.mode) >= InstrumentModeCount) return;
+    dismissAdjustment();
     mode_ = state.mode;
     menuUptime_ = nullptr;
     restoreMenuOrder();
@@ -327,6 +333,7 @@ void ApplicationView::measurement(const ApplicationState &state) {
     refreshIndicators();
 }
 void ApplicationView::bodePlot(const ui::BodeViewData &data) {
+    dismissAdjustment();
     host_.overlay(true);
     menuUptime_ = nullptr;
     restoreMenuOrder();
@@ -396,11 +403,73 @@ void ApplicationView::dismissNotice(Notice kind) {
     lv_obj_set_hidden(toast_, true);
     notice_ = Notice::None;
 }
+bool ApplicationView::showAdjustment(const char *title, const char *value, uint32_t now, bool editor) {
+    if (!menu_) return false;
+    lv_area_t area;
+    if (editor) {
+        if (mode_ != MeasurementMode::Oscilloscope || lv_obj_is_hidden(menu_)) return false;
+        area = {8, MenuTop, 311, MenuTop + MenuHeight - 1};
+    } else if (mode_ == MeasurementMode::Oscilloscope) {
+        if (!host_.traceDrawn()) return false;
+        area = host_.waveform().plotArea();
+    } else if (mode_ == MeasurementMode::Multimeter && !host_.overlayActive()) {
+        using Layout = ui::ScreenLayout;
+        area = {Layout::ButtonsX, Layout::Top, Layout::ButtonsX + Layout::ButtonsWidth - 1, Layout::MenuKeysY - 1};
+    } else return false;
+    if (lv_area_get_width(&area) < AdjustmentWidth || lv_area_get_height(&area) < AdjustmentHeight) return false;
+    if (!adjustment_) {
+        adjustment_ = lv_obj_create(lv_obj_get_parent(menu_));
+        lv_obj_remove_style_all(adjustment_);
+        lv_obj_set_clickable(adjustment_, false);
+        lv_obj_set_scrollable(adjustment_, false);
+        lv_obj_set_hidden(adjustment_, true);
+        adjustmentTitle_ = label(adjustment_, "", 6, 3);
+        adjustmentValue_ = label(adjustment_, "", 6, 18);
+        lv_obj_set_style_text_align(adjustmentTitle_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_align(adjustmentValue_, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    if (lv_obj_is_hidden(adjustment_)) {
+        ui::Elements::overlayPanel(adjustment_, shown());
+        lv_obj_set_style_bg_opa(adjustment_, LV_OPA_80, 0);
+        lv_obj_set_style_radius(adjustment_, 5, 0);
+        ui::Elements::textColor(adjustmentTitle_, shown().accent);
+        ui::Elements::textColor(adjustmentValue_, shown().foreground);
+    }
+    constexpr int Padding = 14;
+    const int titleWidth = ui::Elements::textWidth(title, 12), valueWidth = ui::Elements::textWidth(value, 24);
+    const int width = std::clamp(std::max(titleWidth, valueWidth) + Padding, AdjustmentWidth,
+                                 std::min<int>(lv_area_get_width(&area), 236));
+    lv_obj_set_size(adjustment_, width, AdjustmentHeight);
+    lv_obj_set_width(adjustmentTitle_, width - Padding);
+    lv_obj_set_width(adjustmentValue_, width - Padding);
+    unsigned valueSize = 24;
+    if (valueWidth > width - Padding) valueSize = ui::Elements::textWidth(value, 14) > width - Padding ? 12 : 14;
+    const auto *face = font(valueSize);
+    if (lv_obj_get_style_text_font(adjustmentValue_, LV_PART_MAIN) != face)
+        lv_obj_set_style_text_font(adjustmentValue_, face, 0);
+    lv_obj_set_pos(adjustment_, (area.x1 + area.x2 + 1 - width) / 2,
+                   (area.y1 + area.y2 + 1 - AdjustmentHeight) / 2);
+    ui::Elements::setText(adjustmentTitle_, title);
+    ui::Elements::setText(adjustmentValue_, value);
+    lv_obj_set_hidden(adjustment_, false);
+    lv_obj_move_foreground(adjustment_);
+    adjustmentEditor_ = editor;
+    adjustmentUntil_ = now + AdjustmentDuration;
+    return true;
+}
+void ApplicationView::dismissAdjustment() {
+    if (adjustment_) lv_obj_set_hidden(adjustment_, true);
+}
 void ApplicationView::service(uint32_t now) {
     host_.waveform().service(now);
     // The overview follows the projection itself, so HOLD pan and zoom move it without a new frame.
     if (mode_ == MeasurementMode::Oscilloscope && !host_.overlayActive()) overview_.update(host_.waveform().model(), host_.channelView());
     if (statusRight_ != host_.statusRight()) refreshIndicators(); // Also catches states set by the screens.
+    if (adjustment_ && !lv_obj_is_hidden(adjustment_)) {
+        const bool covered = adjustmentEditor_ ? lv_obj_is_hidden(menu_) :
+            mode_ == MeasurementMode::Oscilloscope ? !host_.traceDrawn() : host_.overlayActive();
+        if (covered || int32_t(now - adjustmentUntil_) >= 0) dismissAdjustment();
+    }
     // Panels that refresh themselves must not bury a message the user has yet to read.
     if (toastShowing() && lv_obj_get_index(toast_)+1!=int32_t(lv_obj_get_child_count(lv_obj_get_parent(toast_))))
         lv_obj_move_foreground(toast_);

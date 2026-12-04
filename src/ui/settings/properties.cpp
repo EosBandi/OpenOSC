@@ -64,8 +64,8 @@ PropertyKind SettingsProperties::kind(unsigned row) const {
     if (CalibrationRows::handles(entry.action)) return calibration_.kind(entry.action);
     switch (entry.action) {
     case Action::Brightness: case Action::BatteryGain: case Action::BatteryOffset: return PropertyKind::Number;
-    case Action::SwapChannels: case Action::MeterRememberFunction: case Action::KeepScopeZoom: case Action::InvertScaleKeys:
-    case Action::GeneratorReference: return PropertyKind::Toggle;
+    case Action::SwapChannels: case Action::ScopeAdjustmentPopups: case Action::MeterRememberFunction: case Action::KeepScopeZoom:
+    case Action::InvertScaleKeys: case Action::GeneratorReference: return PropertyKind::Toggle;
     case Action::ShowFps: case Action::ClockIndicator: case Action::PanDirection: case Action::MenuLeftKey: case Action::MenuContrast: case Action::HoldTime:
     case Action::BatteryDisplay: case Action::RunProfile: case Action::BufferSize:
     case Action::BacklightTimeout: case Action::BacklightIdleLevel: case Action::PowerOffTimeout: case Action::MeasurementWake:
@@ -82,7 +82,8 @@ unsigned SettingsProperties::options(unsigned row) const {
     switch (action(row)) {
     case Action::Language: return i18n::languageCount();
     case Action::ShowFps: return 3;
-    case Action::ClockIndicator: case Action::SwapChannels: case Action::MeterReadingSize: case Action::MeterRememberFunction: return 2;
+    case Action::ClockIndicator: case Action::SwapChannels: case Action::ScopeAdjustmentPopups: case Action::MeterReadingSize:
+    case Action::MeterRememberFunction: return 2;
     case Action::PanDirection: case Action::MenuLeftKey: case Action::KeepScopeZoom: case Action::InvertScaleKeys: case Action::GeneratorReference:
     case Action::AutoOffset: return 2;
     case Action::MenuContrast: return MenuContrastCount;
@@ -116,6 +117,7 @@ unsigned SettingsProperties::option(unsigned row) const {
     case Action::AutoOffset: return prefs_.scope.keys.keepOffset;
     case Action::GeneratorReference: return prefs_.generatorReference != 0;
     case Action::SwapChannels: return prefs_.swapChannels;
+    case Action::ScopeAdjustmentPopups: return prefs_.scopeAdjustmentPopups;
     case Action::PanDirection: return prefs_.panReverse;
     case Action::MenuLeftKey: return prefs_.menuLeftStep;
     case Action::MenuContrast: return unsigned(prefs_.menuContrast);
@@ -148,8 +150,8 @@ void SettingsProperties::optionName(unsigned row, unsigned index, char *output, 
     case Action::MenuLeftKey: text(index ? TextId::LeftKeyStep : TextId::Back); break;
     case Action::AutoOffset: text(index ? TextId::AutoOffsetKeepZero : TextId::Auto); break;
     case Action::MenuContrast: text(MenuContrastNames[index % MenuContrastCount]); break;
-    case Action::ClockIndicator: case Action::SwapChannels: case Action::MeterRememberFunction: case Action::KeepScopeZoom:
-    case Action::InvertScaleKeys: case Action::GeneratorReference: case Action::TooltipUsage: case Action::TooltipUnavailable: case Action::TooltipProgress:
+    case Action::ClockIndicator: case Action::SwapChannels: case Action::ScopeAdjustmentPopups: case Action::MeterRememberFunction:
+    case Action::KeepScopeZoom: case Action::InvertScaleKeys: case Action::GeneratorReference: case Action::TooltipUsage: case Action::TooltipUnavailable: case Action::TooltipProgress:
     case Action::TooltipDone: case Action::TooltipAdvisory: text(index ? TextId::On : TextId::Off); break;
     case Action::HoldTime: { static constexpr const char *holds[] = {"1 s", "1.5 s", "2 s"}; std::snprintf(output, capacity, "%s", holds[index % 3]); break; }
     case Action::RunProfile: {
@@ -280,6 +282,7 @@ bool SettingsProperties::choose(unsigned row, unsigned index) {
     case Action::AutoOffset: prefs_.scope.keys.keepOffset = index != 0; break;
     case Action::GeneratorReference: prefs_.generatorReference = index != 0; break;
     case Action::SwapChannels: prefs_.swapChannels = index; break;
+    case Action::ScopeAdjustmentPopups: prefs_.scopeAdjustmentPopups = index != 0; break;
     case Action::PanDirection: prefs_.panReverse = index; break;
     case Action::MenuLeftKey: prefs_.menuLeftStep = index != 0; break;
     case Action::MenuContrast: prefs_.menuContrast = MenuContrast(index); break;

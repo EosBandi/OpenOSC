@@ -11,12 +11,13 @@ struct SpectrumOptions {
     // Keep the option bytes aligned as before inside the plot settings.
     bool removeDc : 1;
     bool fullRate : 1;
+    bool thd : 1;
     // FFT averages (GitHub #335): 1 (Off), 4, 16 or 64 frames in the shown running power mean.
     uint8_t averages=1;
-    constexpr SpectrumOptions() : removeDc(true), fullRate(false) {}
+    constexpr SpectrumOptions() : removeDc(true), fullRate(false), thd(false) {}
     static constexpr bool validAverages(unsigned n) { return n==1 || n==4 || n==16 || n==64; }
     bool valid() const { return unsigned(window)<4 && unsigned(scale)<2 && channel<2 && validAverages(averages); }
-    // What one frame's transform depends on: averages only weigh successive transforms.
+    // Transform and plot scale. Averaging and the THD readout are configured separately.
     bool same(const SpectrumOptions &b) const {
         return window==b.window && scale==b.scale && channel==b.channel && removeDc==b.removeDc && fullRate==b.fullRate;
     }

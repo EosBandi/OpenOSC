@@ -59,11 +59,20 @@ ApplicationController::FieldKey ApplicationController::fieldKeys(uint32_t keys, 
 // Its level (a step, 50 %) is set on purpose: the anchor of the following, also as the same code.
 void ApplicationController::commitTrigger(uint32_t now, bool level) {
     auto request = data_.scopeRequest();
+    const auto previousMode = request.trigger.mode;
+    const auto previousEdge = request.trigger.edge;
     request.trigger = triggerEditor_.settings();
     if (request.same(data_.scopeRequest())) { if (level) triggerFollow_.forget(); } // Nothing to apply: set as it is.
     else if (!applyEdited(request, now, level ? LevelIntent::Set : LevelIntent::Follow)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now);
-    triggerEditor_.begin(data_.scopeRequest().trigger);
+    const auto &active = data_.scopeRequest().trigger;
+    triggerEditor_.begin(active);
+    markTriggerEditor();
     view_.properties(triggerEditor_, navigator_);
+    if (!prefs_.scopeAdjustmentPopups) return;
+    const unsigned row = navigator_.row();
+    const auto field = triggerEditor_.field(row);
+    if ((field == ui::TriggerEditor::Mode && active.mode != previousMode) ||
+        (field == ui::TriggerEditor::Slope && active.edge != previousEdge)) scopeTriggerChoiceAdjustment(row, now);
 }
 // Its own frame, never panelKeys' (the dispatcher under every panel key).
 [[gnu::noinline]] void ApplicationController::triggerKeys(uint32_t keys, uint32_t now, bool fine) {
@@ -79,7 +88,10 @@ void ApplicationController::commitTrigger(uint32_t now, bool level) {
         else triggerMidpoint(now);
         triggerEditor_.begin(data_.scopeRequest().trigger);
         view_.properties(triggerEditor_, navigator_);
-    } else if (key == FieldKey::Committed) commitTrigger(now, triggerEditor_.keysLevel(navigator_.row()));
+    } else if (key == FieldKey::Committed) {
+        commitTrigger(now, triggerEditor_.keysLevel(navigator_.row()));
+        return;
+    }
     // The draft, a new source or a committed level at either end: the Level row's mark follows.
     if (panel_ == Panel::Trigger && markTriggerEditor()) view_.properties(triggerEditor_, navigator_);
 }
@@ -89,12 +101,16 @@ void ApplicationController::commitTrigger(uint32_t now, bool level) {
 // explicit RUN (or Rearm Single) starts it. The level is not touched (LevelIntent::Follow, #26).
 void ApplicationController::triggerModeStep(uint32_t now) {
     auto request = data_.scopeRequest();
-    request.trigger.mode = scope::TriggerMode((unsigned(request.trigger.mode) + 1) % 3);
+    const auto previous = request.trigger.mode;
+    request.trigger.mode = scope::TriggerMode((unsigned(previous) + 1) % 3);
     plot::XyMode::constrain(view_.waveform().options(), request);
     const ScopeApply mode = data_.scopeHeld() ? ScopeApply::StageIfHeld
                           : request.trigger.mode == scope::TriggerMode::Single ? ScopeApply::Resume : ScopeApply::Configure;
     if (!applyFollowing(request, now, mode)) { view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now); return; }
     dataRefresh_ = true;
+    const auto active = data_.scopeRequest().trigger.mode;
+    if (active != previous && scopeAdjustmentsEnabled())
+        scopeChoiceAdjustment(tr(TextId::CardTrigger), tr(ui::TriggerEditor::modeName(active)), now);
 }
 void ApplicationController::frequencyKeys(uint32_t keys, uint32_t now) {
     frequencyPanelKeys(keys, now);

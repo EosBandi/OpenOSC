@@ -34,7 +34,7 @@ PropertyKind MeterProperties::kind(unsigned row) const {
 }
 TextId MeterProperties::nameId(unsigned row) const {
     using T = TextId;
-    static constexpr T names[] = {T::MeterRangeRow, T::AnalyzeDisplay, T::MeterBaseColors, T::MeterBaseDigits, T::PageAppearance, T::AnalyzeLayout,
+    static constexpr T names[] = {T::MeterRangeRow, T::AnalyzeDisplay, T::MeterBaseColors, T::MeterBaseDigits, T::SettingsAppearance, T::AnalyzeLayout,
                                   T::MeterStatistics, T::MeterBarGraph, T::MeterBarUnit, T::MeterRelative, T::HoldRow, T::VoltageWarningRow,
                                   T::MeterResetStatistics,
                                   T::MeterCsvLogging, T::MeterSessionLog, T::MeterThermocoupleType, T::MeterJunctionSource, T::MeterManualJunction,

@@ -35,8 +35,8 @@ public:
     // (metaParent's coordinates): one line on `baseline` (the sign's), or two (the REL reference
     // under) filling the row. metaLeft: where the group starts (`right` when empty).
     void metaRow(int y, int height, int baseline, int right);
-    // Digital: the secondary reading (AC frequency, charge) between `left` and `right`, right-aligned
-    // (large digits) or centred (Normal digits), its line from `y` (overParent's coordinates).
+    // Digital: the secondary reading between `left` and `right`, on the line at `y`. With dBm the
+    // secondary reading is on the left and dBm on the right. A lone secondary keeps its alignment.
     void secondaryRow(int left, int right, int y, bool centred);
     int metaLeft() const { return metaLeft_; }
     // The block's x in metaParent (the analog meta row is placed in the block's coordinates).
@@ -64,10 +64,11 @@ public:
     static constexpr int BarTop = 45, BarTopAlone = 0, Height = 79;
     // `charge`: the ampere-hour counter's text for the secondary slot when the reading has no secondary
     // value of its own (DC current; null or empty: none). `primaryUnit`: the unit shown beside the
-    // main digits (MeterText::unit's form; null or empty: none shown).
+    // main digits (MeterText::unit's form; null or empty: none shown). `showDbm` allows a power
+    // estimate from the displayed AC voltage in this screen's current measurement state.
     void update(const dmm::Result &result, const dmm::Statistics *statistics, uint32_t accent,
                 double reference = 0, bool relative = false, bool peerRelative = false, const char *charge = nullptr,
-                const char *primaryUnit = nullptr, const dmm::Result *gauge = nullptr);
+                const char *primaryUnit = nullptr, const dmm::Result *gauge = nullptr, bool showDbm = false);
     void bar(const dmm::Result &result, DataStatus status, uint32_t accent,
              const dmm::RelativeReading *relative = nullptr, dmm::TemperatureAxis *axis = nullptr) {
         bar_.update(result, status, accent, relative, axis);
@@ -77,6 +78,7 @@ public:
     lv_obj_t *statisticName(unsigned column) const { return names_[column]; }
     lv_obj_t *rangeMode() const { return range_; } // AUTO / MANUAL (tests).
     lv_obj_t *secondary() const { return secondary_; } // The secondary reading, the AC frequency (tests).
+    lv_obj_t *dbm() const { return dbm_; }
     lv_obj_t *reference() const { return reference_; } // The range ("6.6 V", "Temperature") (tests).
     lv_obj_t *relativeReference() const { return relative_; } // "REL ref 1.234 V", empty without REL (tests).
     const MeterBar &barGraph() const { return bar_; } // Its numbers (tests).
@@ -97,7 +99,7 @@ private:
     int metaY_ = 0, statsY_ = 0, originX_ = 0, rowY_ = 0, rowHeight_ = MetaHeight, rowBaseline_ = 0, rowRight_ = Width, metaLeft_ = Width;
     int secondaryLeft_ = 0, secondaryRight_ = Width, secondaryY_ = 0;
     bool secondaryCentred_ = false;
-    lv_obj_t *root_ = nullptr, *range_ = nullptr, *secondary_ = nullptr;
+    lv_obj_t *root_ = nullptr, *range_ = nullptr, *secondary_ = nullptr, *dbm_ = nullptr;
     lv_obj_t *names_[Columns] = {}, *values_[Columns] = {};
     MeterBar bar_;
     lv_obj_t *reference_ = nullptr, *relative_ = nullptr;

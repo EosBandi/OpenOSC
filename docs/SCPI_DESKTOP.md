@@ -95,6 +95,14 @@ FFT → FFT averages**, or use `DISP:CONT FFTAVERAGE`. The selected count is sto
 as `plot.fft.averages` in the theme when averaging is on. Changes to the FFT input
 or view restart the mean. Repainting a held frame leaves the count unchanged.
 
+Enable **Analyze → Display → FFT → THD**, or send `DISP:CONT FFTTHD,1` to show
+the harmonic distortion of a resolved tone in **FFT** and **Y-T+FFT**. The
+readout gives the percentage and the measured range, from H2 through at most
+H5. It shows `THD --` when the displayed spectrum cannot support a reliable
+estimate. The option defaults to Off and is stored as `plot.fft.thd` in the
+theme when enabled. The readout follows the FFT window and averaging settings.
+With the Rectangular window, THD requires the fundamental to fall on an FFT bin.
+
 The Bode flags use the same bits as the CSV.
 The gain is valid when `flags & 0x3F7` is zero. Phase additionally requires
 `flags & 0x08` to be zero. Bit `0x400` marks an average with fewer valid records

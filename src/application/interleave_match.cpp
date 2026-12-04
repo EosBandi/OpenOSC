@@ -35,7 +35,7 @@ const char *readiness(DataStatus status) {
 }
 class MatchRows final : public ui::PropertyList {
 public:
-    static constexpr unsigned Primary = 3, Cancel = 4;
+    enum Row : unsigned { CaptureRate, Progress, Reference, Primary, Cancel, Count };
     explicit MatchRows(const Wizard &wizard) : wizard_(wizard) {}
     const char *title() const override { return tr(TextId::SettingsInterleaveGainAndTiming); }
     const char *notice() const override {
@@ -44,7 +44,7 @@ public:
         if (wizard_.step() == Step::Review) return tr(TextId::MsgRestartAfterSavingToApply);
         return nullptr;
     }
-    unsigned count() const override { return 5; }
+    unsigned count() const override { return Count; }
     ui::PropertyKind kind(unsigned row) const override {
         return row == Cancel || (row == Primary && (wizard_.step() == Step::Reference || wizard_.step() == Step::Review))
             ? ui::PropertyKind::Action : ui::PropertyKind::Info;
@@ -52,9 +52,11 @@ public:
     void name(unsigned row, char *out, size_t capacity) const override {
         const char *name = "";
         switch (row) {
-        case 0: name = tr(TextId::MsgCaptureRate); break;
-        case 1: name = tr(wizard_.step() == Step::Review ? TextId::MatchCheckTones : TextId::SettingsProgress); break;
-        case 2: name = tr(wizard_.step() == Step::Review ? TextId::MatchMedianImprovement : TextId::MatchReferenceFrequency); break;
+        case CaptureRate:
+            name = tr(wizard_.issue() == Issue::Impure ? TextId::MatchSineErrorLimit : TextId::MsgCaptureRate);
+            break;
+        case Progress: name = tr(wizard_.step() == Step::Review ? TextId::MatchCheckTones : TextId::SettingsProgress); break;
+        case Reference: name = tr(wizard_.step() == Step::Review ? TextId::MatchMedianImprovement : TextId::MatchReferenceFrequency); break;
         case Primary:
             switch (wizard_.step()) {
             case Step::Reference: name = tr(TextId::MsgMeasureTone); break;
@@ -69,8 +71,17 @@ public:
     }
     void value(unsigned row, char *out, size_t capacity) const override {
         if (capacity) out[0] = 0;
-        if (row == 0) std::snprintf(out, capacity, "%u MS/s", unsigned(wizard_.rate().value() / 1e6));
-        else if (row == 1) {
+        if (row == CaptureRate) {
+            if (wizard_.issue() == Issue::Impure) {
+                const auto &ratio = wizard_.purityRatios();
+                char a[12], b[12];
+                // ADC A is the odd lane, ADC B is the even lane.
+                Decimal::fixed(ratio[1], 2, a, sizeof a);
+                Decimal::fixed(ratio[0], 2, b, sizeof b);
+                std::snprintf(out, capacity, "A %s×  B %s×", a, b);
+            } else
+                std::snprintf(out, capacity, "%u MS/s", unsigned(wizard_.rate().value() / 1e6));
+        } else if (row == Progress) {
             if (wizard_.step() == Step::Review) i18n::format<TextId::MatchPassed>(out, capacity, i18n::Integer(long(Wizard::Verification)));
             else if (wizard_.frequencyMHz()) {
                 const bool fit = wizard_.index() < Wizard::Training;
@@ -79,7 +90,7 @@ public:
                 if (fit) i18n::format<TextId::MatchFitStep>(out, capacity, step, steps);
                 else i18n::format<TextId::MatchCheckStep>(out, capacity, step, steps);
             }
-        } else if (row == 2) {
+        } else if (row == Reference) {
             if (wizard_.step() == Step::Review) {
                 char db[16];
                 Decimal::fixed(wizard_.improvementDb(), 1, db, sizeof db);
@@ -158,12 +169,11 @@ void ApplicationController::serviceInterleaveMatchUi(uint32_t now) {
         finishInterleaveMatch(now, Tooltip::Advisory, tr(TextId::MsgCaptureSettingsChangedStartAgain)); return;
     }
     if (interleaveMatch_.step() != Step::Measuring || !interleaveMatch_.settled(now)) return;
-    {
-        scope::FrameLease lease;
-        if (data_.acquireScope(lease) && interleaveMatch_.fresh(lease.view().metadata()))
-            interleaveMatch_.take(lease.view());
-    }
     if (interleaveMatch_.expired(now)) interleaveMatch_.noFrame();
+    else {
+        scope::FrameLease lease;
+        if (data_.acquireScope(lease)) interleaveMatch_.take(lease.view());
+    }
     if (interleaveMatch_.step() != Step::Measuring) showInterleaveMatch();
 }
 } // namespace openosc

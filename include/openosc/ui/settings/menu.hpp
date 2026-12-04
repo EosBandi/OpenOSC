@@ -24,7 +24,8 @@ enum class SettingsAction : uint8_t {
     MeterRememberFunction, KeepScopeZoom, InvertScaleKeys,
     AutoOffset, // Settings > Display > Scope shortcuts > AUTO vertical offset (GitHub #348): Auto or Keep 0 V.
     GeneratorReference, // Settings > Device > Power > 1 kHz reference (GitHub #362): the automatic probe-compensation square.
-    Language // Settings > Language: the user interface's language (i18n), in each language's own name.
+    Language, // Settings > Language: the user interface's language (i18n), in each language's own name.
+    ScopeAdjustmentPopups // Settings > Display > Adjustment pop-ups (GitHub #395): Off or On.
 };
 struct SettingsEntry {
     TextId name;

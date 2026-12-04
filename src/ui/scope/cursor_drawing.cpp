@@ -20,8 +20,9 @@ void Painter::cursors() {
         return;
     char values[2][40], textBuffer[112];
     const bool spectrum = model_.options().mode == Mode::Spectrum;
-    // The bottom row belongs to the frequency scale of FFT and to the AVG mark.
-    int row = h - (spectrum || model_.options().averaging > 1 ? 28 : 14);
+    // Leave the bottom row for FFT labels, the THD readout in the overlay, or the AVG mark.
+    const bool thdOverlay = model_.options().mode == Mode::SpectrumOverlay && model_.options().spectrum.thd;
+    int row = h - (spectrum || thdOverlay || model_.options().averaging > 1 ? 28 : 14);
     const auto readoutText = [&](const char *value, uint32_t color) {
         text(value, 4, row, color, ui::Elements::textWidth(value) + 2, true);
         row -= 14;
@@ -29,8 +30,10 @@ void Painter::cursors() {
     if (c.time && (readout.timeValid || readout.frequencyValid)) {
         const int a = cursorPixel(c.xA, w), b = cursorPixel(c.xB, w);
         const int y = readout.frequencyValid ? spectrumLabels_.noteRows + 32 : 12; // Under the FFT caption.
-        cursorLine(CursorLine::TimeA, "A", a, 0, a, h, std::min(a + 2, w - 12), y, palette_.cursor);
-        cursorLine(CursorLine::TimeB, "B", b, 0, b, h, std::min(b + 2, w - 12), y, palette_.cursor);
+        const int ta = std::min(a + 2, w - 12), tb = std::min(b + 2, w - 12);
+        const bool spectrumTags = readout.frequencyValid || thdOverlay;
+        cursorLine(CursorLine::TimeA, "A", a, 0, a, h, ta, spectrumTags ? spectrumLabels_.frequencyY(ta, y, 12) : y, palette_.cursor);
+        cursorLine(CursorLine::TimeB, "B", b, 0, b, h, tb, spectrumTags ? spectrumLabels_.frequencyY(tb, y, 12) : y, palette_.cursor);
         if (readout.frequencyValid) {
             Format::quantity(readout.deltaFrequencyHz, "Hz", values[0], sizeof values[0]);
             std::snprintf(textBuffer, sizeof textBuffer, "dF %s", values[0]);

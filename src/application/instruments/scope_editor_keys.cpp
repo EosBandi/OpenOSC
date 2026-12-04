@@ -32,6 +32,7 @@ bool ApplicationController::applyScopeEditor(const ui::ScopeEditor &editor, uint
 // A committed Channel/Acquisition field (applyScopeEditor). Refused, the editor shows the request in
 // force again and the scale/position selection stays.
 void ApplicationController::commitScopeEditor(ui::ScopeEditor &editor, uint32_t now) {
+    const auto previousCoupling = data_.scopeRequest().frontend.coupling[editor.channel()];
     if (!applyScopeEditor(editor, now)) {
         editor.begin(data_.scopeRequest(), view_.waveform().options(), editor.channel());
         view_.properties(editor, navigator_);
@@ -43,5 +44,7 @@ void ApplicationController::commitScopeEditor(ui::ScopeEditor &editor, uint32_t 
     selectedChannel_ = data_.scopeRequest().frontend.enabled[editor.channel()] ? editor.channel() : editor.channel() ^ 1;
     editor.begin(data_.scopeRequest(), view_.waveform().options(), editor.channel()); // What was taken.
     view_.properties(editor, navigator_);
+    if (prefs_.scopeAdjustmentPopups && panel_ == Panel::Channel && navigator_.row() == ui::ChannelEditor::Coupling &&
+        editor.request().frontend.coupling[editor.channel()] != previousCoupling) scopeCouplingAdjustment(editor.channel(), now);
 }
 } // namespace openosc

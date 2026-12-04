@@ -295,6 +295,7 @@ void ApplicationController::applyPreferences() {
     idle_.configure(prefs_.idle,Board::milliseconds());
     battery_.trim(prefs_.batteryGainPermille, prefs_.batteryOffsetMv);
     view_.tooltips(prefs_.tooltipsHidden); // Boot and Reload settings JSON (GitHub #108).
+    if (!prefs_.scopeAdjustmentPopups) view_.dismissAdjustment();
     view_.menuContrast(prefs_.menuContrast); // GitHub #44: the menus drawn from now on.
     // Boot and Reload settings JSON: their buildView() draws in it. A language whose fonts are missing
     // gives way to English (the notice tells why); Settings > Language offers it again.

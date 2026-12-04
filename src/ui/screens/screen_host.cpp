@@ -146,6 +146,7 @@ void ScreenHost::activate(MeasurementMode mode) {
     // apply() raises every element (its z order): the DMM's AC frequency goes back over them, over the
     // trend's plot in the measurements block.
     lv_obj_move_foreground(meterSummary_.secondary());
+    lv_obj_move_foreground(meterSummary_.dbm());
     auto *reading = elements_.get(ElementId::Reading);
     MeterReading::release(reading);
     lv_obj_remove_local_style_prop(reading, LV_STYLE_TEXT_ALIGN, 0);

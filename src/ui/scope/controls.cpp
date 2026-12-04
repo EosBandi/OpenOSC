@@ -75,6 +75,7 @@ void Controls::adjust(unsigned row, int direction, bool fine) {
     case FftDc: options.spectrum.removeDc=!options.spectrum.removeDc; break;
     case FftFullRate: options.spectrum.fullRate=!options.spectrum.fullRate; break;
     case FftAverages: cycle(options.spectrum.averages, direction, averages); break;
+    case FftThd: options.spectrum.thd = !options.spectrum.thd; break;
     case CounterSource: options.counter.source=uint8_t((options.counter.source+3+direction)%3); break;
     case CounterAverage: cycle(options.counter.average, direction, counterAverages); break;
     case CounterDecimals: cycle(options.counter.decimals, direction, counterDecimals); break;

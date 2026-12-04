@@ -17,7 +17,7 @@ template <class T, size_t N> unsigned indexOf(T value, const T (&choices)[N]) {
 Kind Controls::kind(unsigned row) const {
     switch (row) {
     case PeakHold: case Glow: case Visible: case Invert: case TimeCursors: case VoltageCursors:
-    case FftDc: case FftFullRate: case SquareGrid: return Kind::Toggle;
+    case FftDc: case FftFullRate: case FftThd: case SquareGrid: return Kind::Toggle;
     case Pan: case Gain: case Position: case CursorAX: case CursorBX: case CursorAY: case CursorBY: case CounterPpm: return Kind::Number;
     case CenterTrigger: case Reference: case Clear: return Kind::Action;
     default: return Kind::Choice;
@@ -57,6 +57,7 @@ TextId Controls::nameId(unsigned row) const {
     case FftDc: return T::ControlsFftRemoveDc;
     case FftFullRate: return T::ControlsFftFullRate;
     case FftAverages: return T::ControlsFftAverages;
+    case FftThd: return T::ControlsFftThd;
     case CounterSource: return T::ControlsCounterSource;
     case CounterAverage: return T::ControlsCounterAverage;
     case CounterDecimals: return T::ControlsCounterDecimals;
@@ -124,6 +125,7 @@ unsigned Controls::choice(unsigned row) const {
     case FftDc: return o.spectrum.removeDc;
     case FftFullRate: return o.spectrum.fullRate;
     case FftAverages: return indexOf(o.spectrum.averages, Averages);
+    case FftThd: return o.spectrum.thd;
     case CounterSource: return o.counter.source;
     case CounterAverage: return o.counter.average == 1 ? 0 : o.counter.average == 3 ? 1 : 2;
     case CounterEstimate: return o.counter.estimate;

@@ -202,13 +202,13 @@ void MeterScreen::centre() {
     const int top = ink ? readingBaseline_ - (glyph.ofs_y + glyph.box_h) : readingBaseline_ - baseline(font);
     int bottom = ink ? readingBaseline_ - glyph.ofs_y : readingBaseline_;
     auto *secondary = summary.secondary();
-    if (*lv_label_get_text(secondary)) // Its ink ends on its baseline (digits and units: no descenders).
+    if (*lv_label_get_text(secondary) || *lv_label_get_text(summary.dbm()))
         bottom = readingBaseline_ + SecondaryGap + baseline(lv_obj_get_style_text_font(secondary, LV_PART_MAIN));
     const int from = signY_ + FunctionIcon::Height, to = readingBottom_;
     const int shift = (from + to - top - bottom) / 2;
     if (lv_obj_get_style_y(label, LV_PART_MAIN) != readingY_ + shift) lv_obj_set_y(label, readingY_ + shift);
     if (unitMoves_ && lv_obj_get_style_y(unit, LV_PART_MAIN) != unitY_ + shift) lv_obj_set_y(unit, unitY_ + shift);
-    // Screen coordinates (over the trend): right-aligned under large digits, centred under Normal ones.
+    // Screen coordinates over the trend, under the digits.
     summary.secondaryRow(readingBox_.x1, readingBox_.x2 + 1, readingBaseline_ + shift + SecondaryGap, !largeReading_);
 }
 int MeterScreen::signBaseline() const { return signY_ + signLine() + baseline(signFont()); }
@@ -439,16 +439,17 @@ void MeterScreen::update(const dmm::Result &result, bool held, DataStatus status
     // MIN/MAX/AVG may leave out a unit the live reading shows beside its digits.
     const char *sharedUnit = state == DataStatus::Ok && !lv_obj_is_hidden(elements.get(ElementId::Unit))
                                  ? shownUnit : nullptr;
+    const bool showDbm = context.selecting == dmm::Function::Unknown && (held || status == DataStatus::Ok);
     host_.meterSummary().update(result, context.display != 2 && (context.showStatistics || context.display == 1) ? statistics : nullptr,
-                                look_.color(MeterRole::Mode), reference, relative, result.peerRelative, charge, sharedUnit, context.gauge);
-    centre(); // With the AC frequency's line now known.
+                                look_.color(MeterRole::Mode), reference, relative, result.peerRelative, charge, sharedUnit, context.gauge, showDbm);
+    centre(); // With the secondary readings now known.
     meta(); // Its texts may have changed width.
     if (analog_) { // The range mode and the range under the dial's unit.
         auto &summary = host_.meterSummary();
         host_.dial().range(lv_label_get_text(summary.rangeMode()), look_.color(MeterRole::Mode),
                            lv_label_get_text(summary.reference()), look_.color(MeterRole::Range),
                            lv_label_get_text(summary.relativeReference()));
-        host_.dial().marking(lv_label_get_text(summary.secondary()), look_.color(MeterRole::Secondary)); // Under the jacks.
+        host_.dial().marking(lv_label_get_text(summary.secondary()), look_.color(MeterRole::Secondary), lv_label_get_text(summary.dbm()));
         host_.dial().holdPlace(host_.theme().elements[Mode][unsigned(ElementId::Reading)].x + host_.functionIcon().ink() + SideGap, holdY_);
     }
 }

@@ -25,7 +25,8 @@ constexpr Token DisplayTokens[] = {
     {"MATH", Controls::MathTrace}, {"MATHCOUPLING", Controls::MathCoupling}, {"REDUCTION", Controls::SampleReduction},
     {"INTERPOLATION", Controls::TraceInterpolation}, {"FFTSOURCE", Controls::FftSource}, {"FFTWINDOW", Controls::FftWindow},
     {"FFTSCALE", Controls::FftScale}, {"FFTDC", Controls::FftDc}, {"FFTFULLRATE", Controls::FftFullRate},
-    {"FFTAVERAGE", Controls::FftAverages}, {"COUNTERSOURCE", Controls::CounterSource}, {"COUNTERAVERAGE", Controls::CounterAverage},
+    {"FFTAVERAGE", Controls::FftAverages}, {"FFTTHD", Controls::FftThd},
+    {"COUNTERSOURCE", Controls::CounterSource}, {"COUNTERAVERAGE", Controls::CounterAverage},
     {"COUNTERPPM", Controls::CounterPpm}, {"COUNTERESTIMATE", Controls::CounterEstimate}, {"COUNTERTIMED", Controls::CounterTimed},
     {"COUNTERDECIMALS", Controls::CounterDecimals}};
 // A channel's own rows: the token and the input's number (VISIBLE2: CH2's input, also with Swap CH1/CH2).

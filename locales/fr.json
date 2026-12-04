@@ -131,6 +131,7 @@
         "settings_pan_direction": "Sens déplacement",
         "settings_left_key_in_menus": "Touche gauche menus",
         "settings_swap_ch1_ch2": "Permuter CH1/CH2",
+        "settings_adjustment_popups": "Pop-ups de réglage",
         "settings_scope_shortcuts": "Raccourcis oscillo",
         "settings_generator_layout": "Disposition générateur",
         "settings_tooltips": "Infobulles",
@@ -1046,6 +1047,7 @@
         "match_median_improvement": "Amélioration médiane",
         "match_reference": "Référence",
         "match_reference_frequency": "Fréquence de référence",
+        "match_sine_error_limit": "Erreur sinus / limite",
         "match_passed": "{count} réussis",
         "match_fit_step": {
             "full": "Ajust. {step}/{steps}"
@@ -1244,6 +1246,7 @@
         "boot_guard_not_confirmed_saved": "Démarrage 360 MHz non confirmé ; mode réglé à 200 MHz",
         "pretrigger_value": "Prédéclench. {value}",
         "pretrigger_for_run": "Prédéclench. {value} pour RUN",
+        "adjustment_for_run": "{parameter} pour RUN",
         "pretrigger_at_maximum": "Prédéclench. à 100%",
         "pretrigger_at_minimum": "Prédéclench. à 0%",
         "midpoint_needs_capture": "50% exige une capture complète du canal",
@@ -1398,6 +1401,7 @@
         "controls_fft_remove_dc": "FFT retirer DC",
         "controls_fft_full_rate": "FFT pleine cadence",
         "controls_fft_averages": "Moyennes FFT",
+        "controls_fft_thd": "THD",
         "controls_counter_source": "Fréquencemètre",
         "controls_counter_average": "Mesures moyennées",
         "controls_counter_decimals": "Décimales",

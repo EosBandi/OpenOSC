@@ -1,7 +1,9 @@
 #include "openosc/application/controller.hpp"
 #include "openosc/i18n/text.hpp"
+#include "openosc/measurement/meter_function.hpp"
 #include "openosc/platform/input.hpp"
 #include "openosc/ui/editors/meter_properties.hpp"
+#include <cstdio>
 
 namespace openosc {
 static_assert(MeterPreferences::TrendSpans == dmm::History::SpanCount && MeterPreferences::DefaultTrendSpan == dmm::History::DefaultSpan);
@@ -59,7 +61,8 @@ void ApplicationController::meterKeys(uint32_t keys, uint32_t now) {
         return;
     }
     using F = dmm::Function;
-    const auto current = !meter.latest().sequence ? F::Unknown : meter.thermocouple() ? F::Temperature : dmm::Functions::identify(meter.latest());
+    const auto origin = meterMode();
+    const auto current = origin.function;
     dmm::CommandGroup group = dmm::CommandGroup::Voltage;
     if (keys & Keypad::F2) group = dmm::CommandGroup::ResistanceGroup;
     if (keys & Keypad::F3) group = dmm::CommandGroup::Current;
@@ -72,7 +75,7 @@ void ApplicationController::meterKeys(uint32_t keys, uint32_t now) {
         static constexpr F first[] = {F::VoltageDc, F::Resistance, F::CurrentDc, F::MillivoltsDc, F::MilliampsDc};
         const F last = meterGroupLast_[unsigned(group)];
         const bool usable = last != F::Unknown && (last != F::Temperature || prefs_.meter.temperature.configured());
-        if (!meterCommand(data_.selectDmmFunction(usable ? last : first[unsigned(group)])))
+        if (!meterFunctionChosen(data_.selectDmmFunction(usable ? last : first[unsigned(group)]), origin, now))
             view_.notify(Tooltip::Unavailable, tr(TextId::MsgMeasurementCommandBusy), now);
         return;
     }
@@ -81,13 +84,50 @@ void ApplicationController::meterKeys(uint32_t keys, uint32_t now) {
         auto next = F::MillivoltsDc;
         if (current == F::MillivoltsDc) next = F::MillivoltsAc;
         if (current == F::MillivoltsAc && !needsJunction) next = F::Temperature;
-        if (!meterCommand(data_.selectDmmFunction(next))) view_.notify(Tooltip::Unavailable, tr(TextId::MsgMeasurementCommandBusy), now);
+        if (!meterFunctionChosen(data_.selectDmmFunction(next), origin, now)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgMeasurementCommandBusy), now);
         else if (needsJunction) view_.notify(Tooltip::Usage, tr(TextId::MsgThermocoupleSetManualJunctionInMenu), now);
         else if (next == F::Temperature) notifyJunctionWindow(now);
         return;
     }
-    if (!meterCommand(data_.sendDmmGroup(group)))
+    if (!meterFunctionChosen(data_.sendDmmGroup(group), origin, now))
         view_.notify(Tooltip::Unavailable, tr(TextId::MsgMeasurementCommandBusy), now);
+}
+// The function the DMM reports now, as its screen tells it apart (Temperature for a thermocouple reading).
+MeterFunctionPopup::Mode ApplicationController::meterMode() const {
+    const auto &meter = data_.meter();
+    const auto &latest = meter.latest();
+    if (!latest.sequence) return {};
+    return {meter.thermocouple() ? dmm::Function::Temperature : dmm::Functions::identify(latest), dmm::Functions::vfc(latest)};
+}
+// An F1-F4 command: accepted, it waits for the function the DMM reports (GitHub #395), with Adjustment pop-ups on.
+// A press in a burst keeps the pop-up the earlier presses armed (meterCommand cancels it for every other command).
+bool ApplicationController::meterFunctionChosen(bool accepted, MeterFunctionPopup::Mode origin, uint32_t now) {
+    const auto burst = meterFunctionPopup_;
+    if (!meterCommand(accepted)) return false;
+    if (!prefs_.scopeAdjustmentPopups) return true;
+    meterFunctionPopup_ = burst;
+    if (!burst.armed()) { meterPopupRestarts_ = data_.dmmRestarts(); meterPopupReselects_ = data_.dmmReselects(); }
+    meterFunctionPopup_.arm(origin, data_.meter().latest().sequence, now);
+    return true;
+}
+// Each loop pass (serviceInstruments): the pending pop-up is dropped once the DMM screen is left (a panel,
+// the settings, Remote, another mode), the setting is off, the DMM stopped or restarted, or its function
+// was reselected; otherwise it is shown when the DMM settles on another function.
+void ApplicationController::serviceMeterFunctionPopup(uint32_t now) {
+    if (!meterFunctionPopup_.armed()) return;
+    if (!meterRangeContext() || !prefs_.scopeAdjustmentPopups || !data_.meterEnabled() ||
+        shutdown_ != Shutdown::None || recoveryPending_ ||
+        data_.dmmRestarts() != meterPopupRestarts_ || data_.dmmReselects() != meterPopupReselects_) {
+        meterFunctionPopup_.cancel();
+        return;
+    }
+    if (shots_.busy()) return; // Wait for the screenshot to finish before changing the screen.
+    const auto mode = meterMode();
+    if (!meterFunctionPopup_.confirm(data_.dmmSelectionStatus(), data_.dmmFunctionPending(), mode,
+                                     data_.meter().latest().sequence, now)) return;
+    char value[48];
+    std::snprintf(value, sizeof value, "%s%s", tr(MeterFunctions[unsigned(mode.function)].name), mode.vfc ? " VFC" : "");
+    view_.showAdjustment(tr(TextId::MeterMeasurement), value, now);
 }
 // AUTO/RANGE qualified press (~50 ms): the factory's 20 20 (703S 08044274, 706S 08044BE4) opens the
 // stroke; busy: said once here, its release and hold then do nothing. Not on another screen or panel,

@@ -1,4 +1,5 @@
 #include "openosc/ui/scope/painter.hpp"
+#include "openosc/data/decimal.hpp"
 #include "openosc/i18n/text.hpp"
 #include "openosc/ui/scope/format.hpp"
 #include "openosc/ui/scope/display_scale.hpp"
@@ -49,8 +50,28 @@ void Painter::spectrum() {
         const double factor=channel.calibrated ? channel.voltsPerCode*channel.probeNumerator/channel.probeDenominator : 1;
         Format::quantity(result.maximum/.85*factor,channel.calibrated ? "Vpk" : "cnt",value,sizeof value,3);
     }
-    // The top line: 0 Hz left, the header centred, the span's end right; the trace's lower edge stays clear.
-    spectrumLabels_=SpectrumLabels::of(width,height,w,lw,hw,dbfs,dbfs ? 0 : ui::Elements::textWidth(value)+2,noteHeight_);
+    char thd[36];
+    const unsigned thdSize = width < 180 ? 11 : 12;
+    const auto &plot = model_.options();
+    const bool thdAtFoot = plot.mode == Mode::Spectrum ||
+        (plot.averaging == 1 && (plot.cursors.time || plot.cursors.voltage));
+    int tw = 0;
+    if (options.thd) {
+        const auto measurement = model_.spectrumThd();
+        if (measurement.valid()) {
+            char percent[20];
+            Decimal::fixed(measurement.percent, 2, percent, sizeof percent);
+            if (measurement.highestHarmonic == 2)
+                std::snprintf(thd, sizeof thd, "THD %s%% H2", percent);
+            else
+                std::snprintf(thd, sizeof thd, "THD %s%% H2-H%u", percent, unsigned(measurement.highestHarmonic));
+        } else {
+            std::snprintf(thd, sizeof thd, "THD --");
+        }
+        tw = ui::Elements::textWidth(thd, thdSize) + 2;
+    }
+    // The top line: the frequency span on the sides and the FFT caption between them.
+    spectrumLabels_=SpectrumLabels::of(width,height,w,lw,hw,dbfs,dbfs ? 0 : ui::Elements::textWidth(value)+2,noteHeight_,tw,thdAtFoot);
     const auto &l=spectrumLabels_;
     text(label,l.caption.x,l.caption.y,color,w,true,labelSize);
     text(low,l.low.x,l.low.y,palette_.readout,lw,true);
@@ -58,6 +79,7 @@ void Painter::spectrum() {
     // Scale ends as bare numbers, see-through; the level cursors' tags keep clear of them (cursors()).
     text(dbfs ? "0" : value,l.top.x,l.top.y,palette_.readout,l.top.width,false);
     if (dbfs) text("-80",l.bottom.x,l.bottom.y,palette_.readout,l.bottom.width,false);
+    if (tw) text(thd,l.thd.x,l.thd.y,palette_.readout,tw,true,thdSize);
     if (model_.options().mode==Mode::Spectrum && (model_.options().cursors.time || model_.options().cursors.voltage)) cursors();
 }
 } // namespace openosc::plot

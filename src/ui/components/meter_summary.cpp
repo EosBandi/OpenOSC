@@ -1,5 +1,7 @@
 #include "openosc/ui/components/meter_summary.hpp"
+#include "openosc/data/decimal.hpp"
 #include "openosc/i18n/text.hpp"
+#include "openosc/measurement/dmm/function.hpp"
 #include "openosc/ui/components/meter_reading.hpp"
 #include "openosc/ui/scope/format.hpp"
 #include "openosc/ui/format/meter.hpp"
@@ -26,6 +28,7 @@ void MeterSummary::create(lv_obj_t *parent, lv_obj_t *metaParent, lv_obj_t *over
     range_ = label(meta, "", 58);
     reference_ = label(meta, "", 150);
     secondary_ = label(overParent ? overParent : meta, "", 80);
+    dbm_ = label(lv_obj_get_parent(secondary_), "", 1);
     relative_ = label(meta, "", 150);
     static constexpr TextId names[Columns] = {TextId::StatisticMinimum, TextId::StatisticMaximum, TextId::StatisticAverage};
     for (unsigned c = 0; c < Columns; ++c) {
@@ -74,8 +77,10 @@ void MeterSummary::secondaryRow(int left, int right, int y, bool centred) {
 // is wider than MANUAL): the range mode, then the range; an empty text takes no room. Digital: the
 // group ends at metaRow's right, its text on the sign's baseline; with REL, at the row's top and the
 // REL reference right-aligned at its bottom. The secondary reading (AC frequency, charge) under the
-// digits (secondaryRow). Compact: the dial draws them all.
+// digits (secondaryRow), with dBm on the same line. Compact: the dial draws them all.
 void MeterSummary::flowMeta() {
+    const bool power = *lv_label_get_text(dbm_);
+    lv_obj_set_hidden(dbm_, !power || compact_ || lv_obj_is_hidden(root_));
     if (compact_) { metaLeft_ = originX_ + CompactMetaX; return; }
     const int relative = *lv_label_get_text(relative_) ? textWidth(relative_) : 0;
     lv_obj_t *const texts[] = {range_, reference_};
@@ -100,9 +105,23 @@ void MeterSummary::flowMeta() {
     lv_obj_set_pos(relative_, rowRight_ - relative, second);
     lv_obj_set_size(relative_, std::max(1, relative), MetaLine);
     const int secondary = *lv_label_get_text(secondary_) ? textWidth(secondary_) : 0;
-    const int secondaryX = secondaryCentred_ ? secondaryLeft_ + (secondaryRight_ - secondaryLeft_ - secondary) / 2 : secondaryRight_ - secondary;
+    const int powerWidth = power ? textWidth(dbm_) : 0;
+    int left = secondaryLeft_, right = secondaryRight_;
+    if (power && secondary + MetaGap + powerWidth > right - left) {
+        // A custom, narrow digits box still has the full screen available on this row.
+        const int screen = lv_display_get_horizontal_resolution(lv_obj_get_display(secondary_));
+        const int width = std::min(screen, secondary + MetaGap + powerWidth);
+        left = std::clamp((left + right - width) / 2, 0, screen - width);
+        right = left + width;
+    }
+    const int secondaryX = power ? left : secondaryCentred_
+        ? secondaryLeft_ + (secondaryRight_ - secondaryLeft_ - secondary) / 2 : secondaryRight_ - secondary;
     lv_obj_set_pos(secondary_, secondaryX, secondaryY_);
     lv_obj_set_size(secondary_, std::max(1, secondary), MetaLine);
+    if (power) {
+        lv_obj_set_pos(dbm_, right - powerWidth, secondaryY_);
+        lv_obj_set_size(dbm_, powerWidth, MetaLine);
+    }
 }
 namespace {
 // "250 Ω", "2.5 kΩ", "60 µF": the reading's unit signs, spaced from the number.
@@ -197,8 +216,10 @@ void MeterSummary::palette(const MeterLook &look) {
     Elements::textColor(relative_, look.color(MeterRole::Range));
     font(relative_, look.text(MeterRole::Range, CompactFont));
     Elements::textColor(secondary_, look.color(MeterRole::Secondary));
+    Elements::textColor(dbm_, look.color(MeterRole::Secondary));
     font(reference_, look.text(MeterRole::Range, CompactFont));
     font(secondary_, look.text(MeterRole::Secondary, CompactFont));
+    font(dbm_, look.text(MeterRole::Secondary, CompactFont));
     font(range_, look.text(MeterRole::Mode, CompactFont));
     flowMeta(); // The texts' widths follow their fonts.
     for (unsigned c = 0; c < Columns; ++c) centre(c);
@@ -207,10 +228,11 @@ void MeterSummary::palette(const MeterLook &look) {
 void MeterSummary::visible(bool value) {
     lv_obj_set_hidden(root_, !value);
     for (auto *label : {range_, reference_, relative_, secondary_}) lv_obj_set_hidden(label, !value || compact_); // Compact: on the dial.
+    lv_obj_set_hidden(dbm_, !value || compact_ || !*lv_label_get_text(dbm_));
 }
 void MeterSummary::update(const dmm::Result &result, const dmm::Statistics *statistics, uint32_t accent,
                           double reference, bool relative, bool peerRelative, const char *charge, const char *primaryUnit,
-                          const dmm::Result *gauge) {
+                          const dmm::Result *gauge, bool showDbm) {
     const double offset = relative ? reference : 0;
     if (const auto resolution = dmm::Resolution::of(result); resolution.valid()) {
         resolution_ = resolution;
@@ -218,6 +240,14 @@ void MeterSummary::update(const dmm::Result &result, const dmm::Statistics *stat
     }
     char frequency[sizeof result.secondaryText + 1];
     bool changed = Elements::setText(secondary_, secondaryLabel(result, charge, frequency, sizeof frequency));
+    char power[32] = "";
+    double dbm;
+    if (showDbm && !relative && !peerRelative && dmm::Functions::voltageDbm(result, dbm)) {
+        char number[16];
+        if (Decimal::fixed(dbm, 2, number, sizeof number))
+            std::snprintf(power, sizeof power, "%s dBm @%uΩ", number, dmm::Functions::DbmReferenceOhms);
+    }
+    changed |= Elements::setText(dbm_, power);
     if (relative) {
         char value[sizeof(Statistic::number) + sizeof(Statistic::unit)], text[48];
         if (result.primary.quantity == Quantity::Temperature) {

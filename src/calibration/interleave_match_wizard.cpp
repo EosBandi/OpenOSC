@@ -66,9 +66,8 @@ bool refine(const scope::FrameView &frame, uint32_t width, double &omega) {
     return true;
 }
 
-bool clean(const ToneFit &fit) {
-    return fit.residual <= std::max(1.5, .05 * std::abs(fit.phasor));
-}
+double purityLimit(const ToneFit &fit) { return std::max(1.5, .05 * std::abs(fit.phasor)); }
+bool clean(const ToneFit &fit) { return fit.residual <= purityLimit(fit); }
 double imageDb(const ToneFit (&tones)[2]) {
     const Complex a = tones[1].phasor, b = tones[0].phasor;
     return 20 * std::log10(std::max(1e-9, std::abs(a - b) / std::max(1e-9, std::abs(a + b))));
@@ -101,14 +100,31 @@ void InterleaveMatchWizard::startTone(uint32_t now, uint64_t timeUs) {
     if (step_ != Step::Reference) return;
     at_ = now;
     afterUs_ = timeUs + SettleMs * 1000;
+    deadlineUs_ = timeUs + TimeoutMs * 1000;
+    analysed_ = false;
+    impure_ = 0;
+    purity_ = {};
     issue_ = Issue::None;
     step_ = Step::Measuring;
 }
+bool InterleaveMatchWizard::fresh(const scope::FrameMetadata &m) const {
+    return m.timestampUs >= afterUs_ && m.timestampUs < deadlineUs_ &&
+           !(analysed_ && m.sequence == lastSequence_ && m.timestampUs == lastUs_);
+}
 void InterleaveMatchWizard::noFrame() {
-    if (step_ == Step::Measuring) retry(Issue::NoFrame);
+    if (step_ == Step::Measuring) retry(impure_ ? Issue::Impure : Issue::NoFrame);
+}
+void InterleaveMatchWizard::refuseImpure(float even, float odd) {
+    purity_ = {even, odd};
+    if (++impure_ >= PurityFrames) retry(Issue::Impure);
 }
 void InterleaveMatchWizard::take(const scope::FrameView &frame) {
-    if (step_ != Step::Measuring || !frame.valid() || !sameSetup(clockHz_, frame.metadata())) return;
+    if (step_ != Step::Measuring || !frame.valid()) return;
+    const auto &metadata = frame.metadata();
+    if (!sameSetup(clockHz_, metadata) || !fresh(metadata)) return;
+    analysed_ = true;
+    lastSequence_ = metadata.sequence;
+    lastUs_ = metadata.timestampUs;
     const auto original = frame.withInterleaveMatch(nullptr);
     const double target = Tau * frequencyMHz() * 1e6 / rate_.value();
     double omega = target;
@@ -118,7 +134,10 @@ void InterleaveMatchWizard::take(const scope::FrameView &frame) {
         std::abs(omega - target) > .005 * target) { retry(Issue::WrongFrequency); return; }
     if (!correlate(original, 0, Points, omega, tone, true) ||
         std::min(std::abs(tone[0].phasor), std::abs(tone[1].phasor)) < 12) { retry(Issue::Level); return; }
-    if (!clean(tone[0]) || !clean(tone[1])) { retry(Issue::Impure); return; }
+    if (!clean(tone[0]) || !clean(tone[1])) {
+        refuseImpure(float(tone[0].residual / purityLimit(tone[0])), float(tone[1].residual / purityLimit(tone[1])));
+        return;
+    }
 
     if (index_ < Training) {
         const Complex ratio = tone[1].phasor / tone[0].phasor;

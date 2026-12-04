@@ -63,6 +63,7 @@ bool Model::configure(const Options &options) {
     spectrumDirty_ = spectrumDirty_ || restart;
     spectrumRestart_ = spectrumRestart_ || restart;
     options_ = options;
+    if (spectrumCurrent()) updateSpectrumThd(); // A held FFT can show THD immediately.
     // Graded channels in a time view only (X-Y and the FFT keep their own drawing): a change clears.
     const bool time = options.mode == Mode::Time || options.mode == Mode::SpectrumOverlay;
     storage_.persistence.grade(time ? uint8_t(options.channels[0].graded() | options.channels[1].graded() << 1) : 0);

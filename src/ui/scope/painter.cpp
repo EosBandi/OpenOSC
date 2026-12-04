@@ -20,12 +20,12 @@ void Painter::draw() {
     fill(frame_, palette_.background);
     const auto &view = model_.viewport();
     const bool ready = model_.hasFrame() && view.width == lv_area_get_width(&area_) && view.height == lv_area_get_height(&area_);
-    const bool plot = !empty(clipped), spectrumOnly = model_.options().mode == Mode::Spectrum;
+    const auto mode = model_.options().mode;
+    const bool plot = !empty(clipped), spectrumOnly = mode == Mode::Spectrum;
     if (plot) {
         layer_->_clip_area = clipped;
         model_.statistics().drawBatches = 0;
         // Time traces only: X-Y and the spectrum have no time axis to run off the record.
-        const auto mode = model_.options().mode;
         const RecordGaps gaps = ready && (mode == Mode::Time || mode == Mode::SpectrumOverlay)
             ? RecordGaps::of(model_.viewport(), model_.metadata().samples) : RecordGaps{};
         recordGaps(gaps);
@@ -45,9 +45,11 @@ void Painter::draw() {
         if (!empty(margins)) { layer_->_clip_area = margins; markers(); }
         if (plot) {
             layer_->_clip_area = clipped;
-            cursors();
+            const bool thdOverlay = mode == Mode::SpectrumOverlay && model_.options().spectrum.thd;
+            if (!thdOverlay) cursors();
             if (inlineScales_) scales();
-            if (model_.options().mode == Mode::SpectrumOverlay) spectrum();
+            if (mode == Mode::SpectrumOverlay) spectrum();
+            if (thdOverlay) cursors();
         }
     }
     layer_->_clip_area = saved;

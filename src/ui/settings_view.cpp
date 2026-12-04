@@ -41,6 +41,7 @@ void ApplicationView::uptime(uint64_t elapsedUs) {
 // `instrument` only picks the accent. Its palette (Menu contrast, ui::MenuPalette) is resolved here
 // once for everything the menu then draws; texts with no colour of their own take its text colour.
 void ApplicationView::menuFrame(ui::TextRef title, bool instrument, bool retained, bool showUptime) {
+    dismissAdjustment();
     restoreMenuOrder();
     menuUptime_ = nullptr;
     host_.overlay(true);

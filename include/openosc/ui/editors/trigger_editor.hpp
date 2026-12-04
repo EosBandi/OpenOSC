@@ -34,6 +34,7 @@ public:
     // A level row editing TriggerSettings::level, the one the level keys move and the following anchors.
     bool keysLevel(unsigned row) const { return levelRow(row) && primary(field(row)); }
     void value(unsigned row, char *output, size_t capacity) const override;
+    static TextId modeName(scope::TriggerMode mode);
     unsigned options(unsigned row) const override;
     unsigned option(unsigned row) const override;
     void optionName(unsigned row, unsigned index, char *output, size_t capacity) const override;

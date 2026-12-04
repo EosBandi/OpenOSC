@@ -148,6 +148,10 @@ public:
     lv_obj_t *menu() const { return menu_; } // Tests: the menu's box.
     const char *toast() const { return toastShowing() ? lv_label_get_text(toast_) : ""; } // On show now.
     bool toastShowing() const { return notice_ != Notice::None; } // A notice is on show (store(): none over another).
+    // A confirmed local change. The editor flag allows a pop-up over a Scope Channel or Trigger panel.
+    bool showAdjustment(const char *title, const char *value, uint32_t now, bool editor = false);
+    void dismissAdjustment();
+    lv_obj_t *adjustment() const { return adjustment_; } // Tests.
     // The frequency response plot (GitHub #72), hidden until shown. Shown as a menu is: the
     // host's overlay (no Scope elements drawn under it, the keys' bar at the bottom), the menu box hidden.
     ui::BodeView &bode() { return bode_; }
@@ -223,6 +227,9 @@ private:
     uint8_t clockLayout_ = 0;
     uint32_t clockMode_ = RunModeCount, clockInk_ = 0; // The letter and the ink drawn.
     uint32_t toastUntil_ = 0;
+    lv_obj_t *adjustment_ = nullptr, *adjustmentTitle_ = nullptr, *adjustmentValue_ = nullptr;
+    uint32_t adjustmentUntil_ = 0;
+    bool adjustmentEditor_ = false;
     bool generatorOn_ = false;
     Notice notice_ = Notice::None;
     Tooltip noticeKind_ = Tooltip::Critical; // The kind of the notice on show.

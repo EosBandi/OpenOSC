@@ -16,6 +16,8 @@ bool Model::projectSpectrum(const scope::FrameView &frame, bool recalculate, boo
         if (!scope::Spectrum::calculate(s,frame,options_.spectrum,continuing)) return true;
         statistics_.sourceReads += s.result.count*s.result.decimation;
         if (!++spectrumRevision_) spectrumRevision_ = 1; // 0: no FFT yet.
+        thdRevision_ = 0;
+        updateSpectrumThd();
     }
     if (!s.result.valid) return true;
     binSpan_=double(s.result.bins-1)/options_.zoom;
@@ -38,6 +40,11 @@ bool Model::projectSpectrum(const scope::FrameView &frame, bool recalculate, boo
     }
     statistics_.columns=viewport_.width;
     return true;
+}
+void Model::updateSpectrumThd() {
+    if (!options_.spectrum.thd || thdRevision_ == spectrumRevision_) return;
+    spectrumThd_ = scope::SpectrumThd::estimate(spectrum_.result, spectrum_.amplitude, options_.spectrum.window);
+    thdRevision_ = spectrumRevision_;
 }
 double Model::spectrumFrequency(unsigned permille) const {
     return (firstBin_+binSpan_*std::min(permille,1000U)/1000)*spectrum().binHz;

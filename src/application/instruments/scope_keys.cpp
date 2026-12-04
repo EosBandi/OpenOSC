@@ -111,6 +111,7 @@ void ApplicationController::moveCursor(uint32_t keys, uint32_t now, bool fine) {
     if (!cursors_.move(cursors, axis(keys, Keypad::Left, Keypad::Right), axis(keys, Keypad::Up, Keypad::Down), fine, view.width, view.height)) return;
     view_.waveform().cursorLines(cursors);
     queuePlotSave(now);
+    if (scopeAdjustmentsEnabled()) scopeCursorAdjustment(now);
 }
 void ApplicationController::resetPan(uint32_t now) {
     if (!view_.waveform().options().panPpb) return;
@@ -211,8 +212,10 @@ bool ApplicationController::viewFollows() const {
 void ApplicationController::moveTrace(uint32_t keys, uint32_t now, bool fine) {
     const bool held = data_.scopeHeld();
     if (held) beginHeldView();
-    auto request = data_.scopeRequest();
-    auto options = view_.waveform().options();
+    const auto &currentRequest = data_.scopeRequest();
+    const auto &currentOptions = view_.waveform().options();
+    auto request = currentRequest;
+    auto options = currentOptions;
     // "Move waveform": Right shows earlier samples (X-Y: the axis shift keeps its sign).
     int horizontal = axis(keys, Keypad::Left, Keypad::Right) * (prefs_.panReverse && options.mode != plot::Mode::XY ? -1 : 1);
     // A held key (S09): x1, x2, x4, x8, doubling every PanDoubling repeats; a new press or the other
@@ -231,11 +234,25 @@ void ApplicationController::moveTrace(uint32_t keys, uint32_t now, bool fine) {
         : plot::TraceMove::apply(request, options, mathSelected_ ? plot::MathView::TraceIndex : selectedChannel_,
                                  held, horizontal, axis(keys, Keypad::Up, Keypad::Down), fine,
                                  &model);
-    if (change.request && !applyEdited(request, now)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now);
+    const auto trace = [&](unsigned channel) {
+        return channel == plot::MathView::TraceIndex ? options.mathView.positionPermille != currentOptions.mathView.positionPermille
+             : options.channels[channel].positionPermille != currentOptions.channels[channel].positionPermille;
+    };
+    unsigned channel = mathSelected_ ? plot::MathView::TraceIndex : selectedChannel_;
+    if (options.mode == plot::Mode::XY)
+        channel = request.frontend.position[1] != currentRequest.frontend.position[1] || trace(1) ? 1 : 0;
+    const bool digitalMoved = trace(channel);
+    const bool analogMoved = channel < 2 && request.frontend.position[channel] != currentRequest.frontend.position[channel];
+    const bool panMoved = options.panPpb != currentOptions.panPpb;
+    const bool applied = !change.request || applyEdited(request, now);
+    if (!applied) view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now);
     if (change.view) {
         view_.waveform().configure(options);
         if (!held) queuePlotSave(now);
     }
+    if (!scopeAdjustmentsEnabled()) return;
+    if (digitalMoved || (analogMoved && applied)) scopePositionAdjustment(channel, options, held, now);
+    else if (panMoved) scopePanAdjustment(options.panPpb, now);
 }
 // Issue #123: the Trigger card's Left/Right set the pretrigger, the share of the next records before their
 // trigger, 0-100 %: a press 1 %, a held key 5 %. Right adds history before the trigger. Held (HOLD or a
@@ -259,7 +276,8 @@ void ApplicationController::movePretrigger(uint32_t arrows, uint32_t now, bool f
         view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now);
         return;
     }
-    notifyPretrigger(view_, unsigned(position), data_.scopeHeld(), now);
+    if (!scopeAdjustmentsEnabled() || !scopePretriggerAdjustment(unsigned(position), now))
+        notifyPretrigger(view_, unsigned(position), data_.scopeHeld(), now);
 }
 bool ApplicationController::holdKeys(uint32_t keys, uint32_t now) {
     if (!(keys & Keypad::HoldSave)) return false;
@@ -346,6 +364,8 @@ void ApplicationController::scopeKeys(uint32_t keys, uint32_t now, bool fine, ui
         }
         if (!applyEdited(request, now, intent)) { view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now); return; }
         if (request.trigger.comparatorLevel() == (delta > 0 ? bounds.high : bounds.low)) pulseTriggerLimit(now);
+        if (scopeAdjustmentsEnabled())
+            scopeTriggerAdjustment(unsigned(request.trigger.channel), request.trigger.comparatorLevel(), now);
         return;
     }
     if (focus_ == plot::Focus::Trigger) { movePretrigger(arrows, now, fine); return; } // F2 keeps the pan (issue #123).
@@ -374,6 +394,7 @@ void ApplicationController::scaleKeys(uint32_t keys, uint32_t now, uint32_t repe
             waveform.configure(options);
             if (!held) queuePlotSave(now);
             dataRefresh_ = true;
+            if (scopeAdjustmentsEnabled()) scopeMathScaleAdjustment(options.mathView, now);
         }
         steps &= ~uint32_t(Keypad::Up | Keypad::Down);
         if (!steps) return;
@@ -389,6 +410,8 @@ void ApplicationController::scaleKeys(uint32_t keys, uint32_t now, uint32_t repe
     }
     auto request = data_.scopeRequest();
     auto &range = request.frontend.range[selectedChannel_];
+    const auto previousRange = range;
+    const auto previousTimebase = request.timebaseNs;
     if ((steps & Keypad::Up) && range + 1u < scope::VoltageRanges::Count) ++range; // Ranges ascend with V/div; the factory's Up is range + 1.
     if ((steps & Keypad::Down) && range) --range;
     stepTimebase(request, steps);
@@ -402,6 +425,16 @@ void ApplicationController::scaleKeys(uint32_t keys, uint32_t now, uint32_t repe
         return;
     }
     if (held) followNextCapture();
+    if (!scopeAdjustmentsEnabled()) return;
+    const auto &active = data_.scopeRequest();
+    const auto activeRange = active.frontend.range[selectedChannel_];
+    if (activeRange != previousRange) {
+        const double scale = scope::VoltageRanges::millivolts(activeRange) / 1000.0 *
+                             active.probeNumerator[selectedChannel_] / active.probeDenominator[selectedChannel_];
+        scopeAdjustment(tr(TextId::ScalePerDivision), scale, "V", now, "/div", selectedChannel_);
+    } else if (active.timebaseNs != previousTimebase) {
+        scopeAdjustment(tr(TextId::TimePerDivision), active.timebaseNs / 1e9, "s", now, "/div");
+    }
 }
 void ApplicationController::finishAutoStep(uint32_t now) {
     const uint32_t keys = autoStep_;

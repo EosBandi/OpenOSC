@@ -109,8 +109,11 @@ unsigned TriggerEditor::option(unsigned row) const {
     default: return 0;
     }
 }
-void TriggerEditor::optionName(unsigned row, unsigned index, char *output, size_t capacity) const {
+TextId TriggerEditor::modeName(scope::TriggerMode mode) {
     static constexpr TextId modes[] = {TextId::Auto, TextId::TriggerNormal, TextId::TriggerSingle};
+    return modes[unsigned(mode)];
+}
+void TriggerEditor::optionName(unsigned row, unsigned index, char *output, size_t capacity) const {
     static constexpr TextId types[] = {TextId::TriggerEdge, TextId::TriggerPulseWidth, TextId::TriggerRunt, TextId::TriggerTransition,
                                        TextId::TriggerVideo};
     static constexpr TextId events[] = {TextId::TriggerVideoAnyField, TextId::TriggerVideoField1, TextId::TriggerVideoField2,
@@ -123,7 +126,7 @@ void TriggerEditor::optionName(unsigned row, unsigned index, char *output, size_
     else if (f == Slope) i18n::copy(output, capacity, !settings_.qualified() ? (positive ? TextId::TriggerRising : TextId::TriggerFalling)
                                                      : settings_.type == TriggerType::Transition ? (positive ? TextId::TriggerRise : TextId::TriggerFall)
                                                      : positive ? TextId::TriggerPositive : TextId::TriggerNegative);
-    else if (f == Mode && index < 3) i18n::copy(output, capacity, modes[index]);
+    else if (f == Mode && index < 3) i18n::copy(output, capacity, modeName(scope::TriggerMode(index)));
     else if (f == Type && index < 5) i18n::copy(output, capacity, types[index]);
     else if (f == Standard) i18n::copy(output, capacity, index ? TextId::TriggerVideoNtsc : TextId::TriggerVideoPal);
     else if (f == Event && index < 5) i18n::copy(output, capacity, events[index]);

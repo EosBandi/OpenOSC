@@ -59,6 +59,9 @@ struct Preferences {
     uint32_t generatorLevel = 0, generatorMinimumCode = 1000, generatorMaximumCode = 3000;
     uint8_t generatorSquareDrive = 0; // generator::SquareDrive (ZT703S Dedicated square): 0 factory, 1 PWM.
     bool generatorReference = true; // Automatic 1 kHz while the Scope is active and the user's output is off.
+    // Settings > Display > Adjustment pop-ups (GitHub #395): a value pop-up on the Scope view while a setting
+    // changes; false (older files) shows none. In the padding after generatorReference.
+    bool scopeAdjustmentPopups = false;
     // Startup output (GeneratorStartup): 0 off after power-up, 1 restore the last confirmed state;
     // generatorLastOutput is that state (1 on).
     uint32_t generatorStartup = 0, generatorLastOutput = 0;

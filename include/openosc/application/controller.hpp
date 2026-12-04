@@ -5,6 +5,7 @@
 #include "openosc/application/firmware_upload.hpp"
 #include "openosc/application/generator_startup.hpp"
 #include "openosc/application/meter_restore.hpp"
+#include "openosc/application/meter_function_popup.hpp"
 #include "openosc/application/state.hpp"
 #include "openosc/application/preferences_result.hpp"
 #include "openosc/input/gestures.hpp"
@@ -281,6 +282,19 @@ private:
     void beginHeldView();
     void followNextCapture(); // A held record is shown at the next capture's time/div and V/div (issues #7, #93).
     void moveTrace(uint32_t keys, uint32_t now, bool fine);
+    bool scopeAdjustmentsEnabled() const;
+    bool scopeAdjustment(const char *title, double value, const char *unit, uint32_t now,
+                         const char *suffix = "", unsigned channel = 2);
+    bool scopeChannelAdjustment(unsigned channel, const char *title, const char *value, uint32_t now, bool editor = false);
+    void scopeChoiceAdjustment(const char *title, const char *value, uint32_t now, bool editor = false, unsigned channel = 2);
+    void scopeCouplingAdjustment(unsigned channel, uint32_t now);
+    void scopeTriggerChoiceAdjustment(unsigned row, uint32_t now);
+    void scopePositionAdjustment(unsigned channel, const plot::Options &options, bool held, uint32_t now);
+    void scopePanAdjustment(int32_t pan, uint32_t now);
+    bool scopePretriggerAdjustment(unsigned position, uint32_t now);
+    void scopeCursorAdjustment(uint32_t now);
+    void scopeTriggerAdjustment(unsigned channel, int level, uint32_t now);
+    void scopeMathScaleAdjustment(const plot::MathView &math, uint32_t now);
     // Pan and zoom change the view of the Y-T record on show: false when no view of it can follow.
     bool viewFollows() const;
     void resetPan(uint32_t now); // In HOLD the explored view only, as moveTrace: RUN restores, nothing saved.
@@ -343,6 +357,10 @@ private:
     void meterKeys(uint32_t keys, uint32_t now);
     void meterRangePress(uint32_t now); // AUTO/RANGE's qualified press on the DMM screen: the stroke's 20.
     bool meterRangeContext() const;     // The DMM screen takes AUTO/RANGE (no panel, menu, Remote).
+    // The function pop-up (GitHub #395): armed by an accepted F1-F4, shown once the DMM reports another function.
+    MeterFunctionPopup::Mode meterMode() const;
+    bool meterFunctionChosen(bool accepted, MeterFunctionPopup::Mode origin, uint32_t now);
+    void serviceMeterFunctionPopup(uint32_t now);
     void meterRangeKeys(const KeyEvents &events, uint32_t now); // AUTO/RANGE's press, release, hold in the DMM.
     void serviceMeterRange(); // Closes the open AUTO/RANGE stroke once the DMM screen no longer has the key.
     void applyBrightness();
@@ -560,12 +578,15 @@ private:
     bool recordWatched_ = false, loggerWatched_ = false, serialWatched_=false;
     MeterRestore meterRestore_; // The DMM entry's range restore (meter_restore.hpp).
     uint32_t dmmRestarts_ = 0, dmmReselects_ = 0;
+    MeterFunctionPopup meterFunctionPopup_;
+    uint32_t meterPopupRestarts_ = 0, meterPopupReselects_ = 0; // dmmRestarts()/dmmReselects() when it was armed.
     bool powerFired_ = false; // The REL hold (Preferences::holdMs) powered off once this stroke.
     ScopeAutoKey autoKey_;    // AUTO's open stroke on the Scope waveform screen.
     ScopeScaleRepeat scaleRepeat_;
     void powerOff(uint32_t now);
-    // An explicit DMM command (keys, SCPI): accepted, it supersedes the entry's pending restore.
-    bool meterCommand(bool accepted) { if (accepted) meterRestore_.cancel(); return accepted; }
+    // An explicit DMM command (keys, SCPI): accepted, it supersedes the entry's pending restore and the
+    // pending function pop-up (an F1-F4 press arms its own again after this).
+    bool meterCommand(bool accepted) { if (accepted) { meterRestore_.cancel(); meterFunctionPopup_.cancel(); } return accepted; }
     // *OPC?'s view of that restore (InstrumentBackend::busy): owed and still able to happen.
     bool meterRestorePending() const { return meterRestore_.pending(data_.meterEnabled(), data_.dmmSelectionStatus()); }
     DataStatus lastSelection_ = DataStatus::NoData;

@@ -117,16 +117,15 @@ private:
     bool any_ = false;
 };
 // The factory's resistance settling after an overload (dmm_update_display 703S 0803C514 / 706S
-// 0803CDB0, flag 0x20001026 / 0x20001056, counter 0x20001027 / 0x20001057): an overload in an Ohm unit
-// arms it, and the next Skipped readings in an Ohm unit without it are not shown, so the digits
-// stay on OL while the input settles. Unlike the factory's: an overload re-arms it in full (there a
-// counter already running continues), and the Session clears it on a function change or selection
-// (the factory's flag outlives them) and does not advance it under HOLD (there no packet is decoded).
+// 0803CDB0, flag 0x20001026 / 0x20001056, counter 0x20001027 / 0x20001057). An overload in resistance
+// mode arms it so the display stays on OL while the input settles. Continuity has no range to settle.
+// Each overload re-arms it in full. Session clears it on a function change or selection and pauses
+// it under HOLD.
 class OverloadSettle {
 public:
     static constexpr unsigned Skipped = 2;
     bool skip(const Result &result) { // True: this reading is not shown.
-        if (result.primary.quantity != Quantity::Resistance) return false;
+        if (result.kind != Kind::Resistance || result.primary.quantity != Quantity::Resistance) return false;
         if (result.primary.status == DataStatus::Overload) { left_ = Skipped; return false; }
         if (!left_) return false;
         if (result.range == RangeMode::Manual) { left_ = 0; return false; } // No range hunt to settle: shown at once.

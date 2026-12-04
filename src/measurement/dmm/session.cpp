@@ -208,7 +208,7 @@ bool Session::accept(const uint8_t *packet, size_t bytes, uint64_t timestampUs, 
     // The charge reads the packet itself: the manual HOLD, the hold modes and the local REL only change
     // what is shown. A selection not yet confirmed is not integrated.
     charge_.observe(candidate, timestampUs, !awaiting_ || settles);
-    // After an overload in Ohm, two readings are not shown: nothing below sees them (display, hold
+    // After a resistance overload, settling readings are skipped: nothing below sees them (display, hold
     // mode, statistics, trend). Under HOLD the settling waits, as the factory decodes nothing then.
     if (functionChanged) settle_.clear();
     if (!userHold_ && !candidate.packetHold && settle_.skip(candidate)) return true;

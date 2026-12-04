@@ -66,10 +66,8 @@ struct MeterText {
         }
         return true;
     }
-    // The digits and the display unit of a reading as the DMM screen shows them (main digits, the
-    // active card): a resistance or capacitance value in the prefix of its magnitude
-    // (dmm::DisplayPrefix, GitHub #168: 0.6700 MOhm -> "670.0" kΩ); anything else, an overload and a
-    // blank as displayReading with the packet's unit (OL in its range's unit).
+    // The main digits and the active card share one unit. AUTO resistance and capacitance use the
+    // value's magnitude for the prefix. The fallback keeps the packet's unit and decimal places.
     static bool shown(const dmm::Result &result, char *output, size_t capacity, const char *&shownUnit) {
         shownUnit = unit(result.unit);
         const char *prefixed = nullptr;

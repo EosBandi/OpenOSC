@@ -5,10 +5,8 @@
 #include <cstdio>
 
 namespace openosc::dmm {
-// The unit a resistance or a capacitance is shown in (GitHub #168): the prefix of the value's own
-// magnitude, as on a benchtop meter, whatever range the meter reports it in. Screen text only: the
-// Result, its overload aliases, the bar and the dial, serial, SCPI and both CSV files keep the
-// packet's unit and digits.
+// In AUTO, resistance and capacitance use the prefix of the value's magnitude (GitHub #168).
+// A fixed range keeps the packet's unit and decimal places (GitHub #390). This affects screen text only.
 // - The value is first rounded to the packet's quantum (Resolution::quantum, a power of ten), so
 //   the digits are the meter's own. The prefix then makes 1 <= |value| < 1000 where it can:
 //   Ohm, kOhm or MOhm; pF, nF or uF, with uF the largest (22.00 mF -> 22000 uF).
@@ -28,9 +26,9 @@ public:
         if (e < -18 || e > 18 || std::fabs(scaled(1, -int(e)) * quantum - 1) > 1e-9) return Unknown;
         return int8_t(e);
     }
-    // A valid resistance or capacitance reading of its own function; invalid for anything else.
     static DisplayPrefix of(const Result &result) {
         DisplayPrefix prefix;
+        if (result.range != RangeMode::Auto) return prefix;
         const auto kind = functionKind(result.kind);
         const auto quantity = result.primary.quantity;
         if (!(kind == Kind::Resistance && quantity == Quantity::Resistance) &&

@@ -180,8 +180,8 @@ void Engine::poll(uint32_t now) {
     const uint32_t faults = backend_.generator().faults;
     if (generatorFaultsKnown_ && faults != generatorFaults_) errors_.push(-240);
     generatorFaults_ = faults; generatorFaultsKnown_ = true;
-    // A byte or message end already refused behind a waiting frame query is still at the transport.
-    if (inputHeld_ && waitingWaveform_ && parser_.holding()) inputAt_ = now;
+    // The transport retries refused input when dispatch makes room in the queue.
+    if (inputHeld_ && parser_.holding()) inputAt_ = now;
     if (inputPending_ && int32_t(now - inputAt_) >= 3000) { // A block cut short (or after #0) too: its stage goes.
         errors_.push(parser_.inBlock() ? -161 : -102);
         abortInput();

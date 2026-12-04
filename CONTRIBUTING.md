@@ -84,7 +84,18 @@ in `platformio.ini`.
 6. Do not modify the code in `vendor/`, except to update a third-party component as a whole.
 7. Do not add code that writes to the factory block (`0x08000000`–`0x0801FFFF`).
 
-## License
+## Contribution Licensing
 
-OpenOSC is licensed under the [GNU General Public License v3.0](LICENSE). By submitting a
-contribution, you agree that it is distributed under the same license.
+OpenOSC is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0).
+
+By submitting a new contribution to this project, you agree to license the original material
+in your contribution under the [MIT License](https://opensource.org/license/mit).
+This permits its use in both open-source and proprietary software, including commercial editions
+of OpenOSC, subject to the terms of the MIT License.
+
+You retain copyright ownership of your contribution and confirm that you have the necessary
+rights to grant this license. Third-party material must be identified and must not be
+relicensed without the necessary permissions.
+
+The public OpenOSC project will continue to be distributed under GPL-3.0. These terms apply to
+new contributions and do not retroactively change the licensing of previously submitted contributions.

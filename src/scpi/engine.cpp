@@ -178,9 +178,9 @@ void Engine::poll(uint32_t now) {
     const uint32_t faults = backend_.generator().faults;
     if (generatorFaultsKnown_ && faults != generatorFaults_) errors_.push(-240);
     generatorFaults_ = faults; generatorFaultsKnown_ = true;
-    // Input the parser holds back is waiting for a query in progress, such as a FRAM? that waits for a
-    // fresh record. It is not cut short, so it must not age out with the commands queued before it.
-    if (inputPending_ && parser_.holding()) inputAt_ = now;
+    // Input held back behind a FRAM?, VIEW? or ENV? that waits for a fresh record is not cut short,
+    // so it must not age out with the commands queued before it.
+    if (inputPending_ && waitingWaveform_ && parser_.holding()) inputAt_ = now;
     if (inputPending_ && int32_t(now - inputAt_) >= 3000) { // A block cut short (or after #0) too: its stage goes.
         errors_.push(parser_.inBlock() ? -161 : -102);
         parser_.reset(); dropBlock(); inputPending_ = false;

@@ -16,7 +16,7 @@ session even when the capability query is sent over Wi-Fi.
 `DATA` and `CAL` are semicolon-separated lists. Data kinds include `WAVE`,
 `ENV`, `VIEW`, `MEAS`, `SPEC`, `BODE`, and `DEC`. `CONT`, `MENU`, `LOOKS`,
 and `BODECTL` advertise the menu, action, appearance, and Bode control commands.
-Zero and gain calibration are listed on both models. `INT` is listed on the ZT703S.
+Both models list `INT` for interleave offset calibration alongside `ZERO` and `GAIN`.
 Clients should ignore keys and kinds they do not recognize.
 
 ## Menu controls
@@ -127,7 +127,7 @@ calibration. `*OPC?` waits for zero and interleave calibration. When gain calibr
 | `SYST:CAL:GAIN <ch>,<V/div>,<V>` | Gain of one range: channel 1 or 2, the V/div at the input (20 mV to 10 V, the probe not included) and the reference at the probe tip (up to 400 V; units such as `mV` accepted). `-221` without a factory calibration. The span must be 40 to 110 codes (`-222`). It measures the grounded tip first, then waits (`WAIT`). |
 | `SYST:CAL:GAIN:PROC` | `WAIT`: the reference is on the tip, measure it (then `REVIEW` with the proposed gain). `RETRY`: the ground reading was refused, measure the ground again. `-221` in any other step. |
 | `SYST:CAL:GAIN:SAVE` | Keep the reviewed gain (`REVIEW` only, else `-221`). `SYST:CAL:ABOR` drops it. |
-| `SYST:CAL:INT` | ZT703S interleave offset of the clock that runs: CH1 grounded, alone and interleaving, trigger Auto. |
+| `SYST:CAL:INT` | Measure interleave offset with CH1 grounded and interleaving in RUN, CH2 off, and Auto trigger. ZT706S measures at 280 MHz and saves a single service offset. ZT703S saves an offset for the current timing. |
 | `SYST:CAL:ABOR` | Cancels a running calibration; nothing running, or only its restore of the settings left: no effect. |
 | `SYST:CAL:STAT?` | `kind,state,result,percent,run[,a,b,c]` for the last calibration started, also from the menu (`NONE` since power-on). `run` counts the calibrations begun since power-on (also a zero the meter refused itself, which then shows its reason): a client compares it with the value before its start to tell its run from the last one. `kind`: `NONE`, `HZERO`, `SZERO`, `GAIN`, `INT`. `state`: `IDLE`, `RUN`, or for a gain `WAIT`, `REVIEW` and `RETRY`. `result` while running: `RUN`; for zero and gain then `COMPLETE`, `BUSY` (refused: another operation), `CANCELLED`, `INPUT` (the input was not as asked), `UNCALIBRATED`, `TIMEOUT`, `IO`, `HARDWARE`, `RESTORE`, `SHADOWED` (hardware zero in force: software zero refused); for `INT` `MEASURED`, `NOTQUIET`, `RANGE`, `TIMEOUT`, `INTERRUPTED`, `CANCELLED`, `SAVE`, `CLIPPED`. Gain in `REVIEW` or `COMPLETE` adds the proposed gain, the gain in force before and the span in codes; `INT` `MEASURED` or `NOTQUIET` adds the offset and spread in codes and the core clock in MHz. |
 

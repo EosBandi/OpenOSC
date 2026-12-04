@@ -462,7 +462,7 @@ int InstrumentBackend::calibrate(Calibration kind, unsigned channel, unsigned ra
         return a.data_.zeroBusy() ? 0 : -221;
     }
     case Calibration::Interleave: // The menu's start without its confirmation's return path.
-        if (!board::Current::Features.selectableInterleave || a.data_.beginInterleaveOffset(now) != DataStatus::Ok) return -221;
+        if (a.data_.beginInterleaveOffset(now) != DataStatus::Ok) return -221;
         a.interleaveWatched_ = true;
         a.view_.notify(Tooltip::Progress, tr(TextId::MsgMeasuringInterleaveOffset), now);
         return 0;

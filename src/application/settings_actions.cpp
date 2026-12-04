@@ -18,7 +18,13 @@ ui::SettingsProperties ApplicationController::settingsRows() const {
     for (unsigned c = 0; c < 2; ++c) status.factoryGainHundredths[c] = uint16_t(std::lround(data_.factoryScaleGain(c) * 100));
     status.interleaveInForce = data_.interleaveOffset();
     status.interleaveSaved = data_.savedInterleave().offset; status.interleaveSavedEnabled = data_.savedInterleave().enabled;
-    ui::SettingsProperties rows(settingsMenu_, prefs_, ClockControl::activeMode(), calibrationDraft_, status);
+    // The Offset row shows and starts from the offset in force (a measurement, Save, Cancel, Reset, a
+    // reload or SCPI may change it); only its live edit keeps the value being chosen.
+    auto draft = calibrationDraft_;
+    const bool editing = state_.settingsOpen && navigator_.mode() == ui::PropertyNavigator::Mode::Number &&
+                         settingsMenu_.current().action == ui::SettingsAction::InterleaveOffset;
+    if (!editing) draft.followInterleave(status.interleaveInForce);
+    ui::SettingsProperties rows(settingsMenu_, prefs_, ClockControl::activeMode(), draft, status);
     const auto *clocked = data_.interleaveOffsetAtClock();
     rows.interleave({data_.interleaveBlockers(), data_.interleaveCalibrated(), clocked ? *clocked : 0.f,
                      data_.interleaveMeasurement().active()});
@@ -50,6 +56,8 @@ void ApplicationController::settingsKeys(uint32_t keys, uint32_t now) {
         return;
     }
     auto rows = settingsRows();
+    // An edit begins from the draft shown (the interleave offset in force), not from an older one.
+    if (navigator_.mode() == ui::PropertyNavigator::Mode::Browse) calibrationDraft_ = rows.calibration();
     const auto outcome = navigator_.keys(keys, rows);
     settingsMenu_.select(navigator_.row());
     switch (outcome) {

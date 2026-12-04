@@ -3,7 +3,7 @@
 
 namespace openosc {
 bool DataAccess::calibrate(uint32_t now,calibration::ZeroProcedure &procedure) {
-    if (zeroBusy()) return false;
+    if (zeroBusy() || interleaveMeasure_.active()) return false;
     revokeBackground(); // Revoked first: nothing waits for a background reader.
     zeroRequested_=&procedure; lastCalibration_=LastCalibration::Zero; ++calibrationRuns_; // A refusal's result is this one's.
     if (!zeroOperation_.begin(now,procedure)) return false;
@@ -58,9 +58,9 @@ DataStatus DataAccess::saveGain(unsigned channel,unsigned range,double factor) {
     return DataStatus::Ok;
 }
 DataStatus DataAccess::interleaveChange() const {
-    if (!board::Current::Features.adcInterleave) return DataStatus::Unsupported; // ZT703S: no interleaved capture.
+    if (!board::Current::Features.adcInterleave) return DataStatus::Unsupported; // The manual offset profile belongs to ZT706S.
     if (!calibration_.valid()) return DataStatus::Uncalibrated;
-    return zeroBusy() ? DataStatus::Busy : DataStatus::Ok;
+    return zeroBusy() || interleaveMeasure_.active() ? DataStatus::Busy : DataStatus::Ok;
 }
 DataStatus DataAccess::applyInterleave(float codes) {
     const auto status=interleaveChange();
@@ -130,7 +130,7 @@ void DataAccess::calibrationChanged() {
     if (active_ && !stopping_ && scopeEnabled() && !scopeHeld_) configureScopeCore(request_,true);
 }
 bool DataAccess::reloadCalibration() {
-    if (zeroBusy() || !calibration_.valid()) return false;
+    if (zeroBusy() || interleaveMeasure_.active() || !calibration_.valid()) return false;
     const bool pwm=pwmFile_.load() && scopeCalibration_.setPwm(pwmFile_.values());
     const bool software=zeroFile_.load(calibration_.crc());
     const bool gain=gainFile_.load() && scopeCalibration_.setGain(gainFile_.values());
@@ -140,7 +140,7 @@ bool DataAccess::reloadCalibration() {
 }
 calibration::ZeroSelection::Result DataAccess::factoryZero() {
     using Result=calibration::ZeroSelection::Result;
-    if (zeroBusy() || !calibration_.valid()) return Result::Unavailable;
+    if (zeroBusy() || interleaveMeasure_.active() || !calibration_.valid()) return Result::Unavailable;
     const auto result=calibration::ZeroSelection::useFactory(zeroFile_,pwmFile_,scopeCalibration_);
     calibrationChanged();
     return result;

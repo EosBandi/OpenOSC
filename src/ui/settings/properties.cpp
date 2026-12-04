@@ -248,6 +248,7 @@ void SettingsProperties::value(unsigned row, char *output, size_t capacity) cons
             i18n::format<TextId::AdcCodes>(output, capacity, number);
         }
         break;
+    case Action::MeasureInterleave: if (interleave_.measuring) text(TextId::Measuring); else if (capacity) *output = 0; break; // ZT706S.
     case Action::UsbController: { // The choice, and with Enabled or Auto whether the clock that runs allows it.
         const char *mode = tr(prefs_.usbController == Preferences::UsbAuto ? TextId::Auto : TextId::Enabled);
         if (!prefs_.usbController) text(TextId::Disabled);

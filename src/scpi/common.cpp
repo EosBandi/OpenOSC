@@ -149,7 +149,7 @@ bool Engine::common(const Command &c) {
     } else if (match("SYSTem:CALibration:GAIN:SAVE")) { // Keep the reviewed gain (REVIEW).
         if (c.query || *c.argument) error(-108,c.query);
         else if (!backend_.calibrationSave()) error(-221);
-    } else if (match("SYSTem:CALibration:INTerleave")) { // ZT703S interleave offset: CH1 alone, interleaving, Auto.
+    } else if (match("SYSTem:CALibration:INTerleave")) { // Interleave offset: CH1 alone, interleaving, Auto.
         if (c.query || *c.argument) error(-108,c.query);
         else if (const int e=backend_.calibrate(Backend::Calibration::Interleave)) error(e);
     } else if (match("SYSTem:CALibration:ABORt")) {

@@ -106,7 +106,7 @@ void ApplicationController::settingsAction(ui::SettingsAction action, uint32_t n
         else if (!setRemote(true)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishActiveOperationsFirst),now);
         else view_.notify(Tooltip::Critical, tr(TextId::MsgUsbRemoteHoldMenuToExit),now);
         break;
-    case ui::SettingsAction::CalibrateInterleave: interleaveOffsetAction(now); break; // ZT703S.
+    case ui::SettingsAction::CalibrateInterleave: case ui::SettingsAction::MeasureInterleave: interleaveOffsetAction(now); break;
 #if OPENOSC_BOARD == 703
     case ui::SettingsAction::CalibrateInterleaveMatch: openInterleaveMatch(now); break;
 #endif

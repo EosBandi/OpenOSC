@@ -259,7 +259,7 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
         return scopeCalibration_.nominal() ? calibration::ScopeCalibration::NominalGain
              : calibration_.factoryScale(channel) ? calibration_.displayGain(channel) : 0;
     }
-    // ZT706S service interleave offset (Unsupported elsewhere, and while a calibration runs):
+    // ZT706S service interleave offset (Unsupported elsewhere, Busy during calibration):
     // apply: in force for new records, not saved; save: the one in force to scope_interleave.json;
     // cancel: back to the saved one; reset: the factory record's, saved.
     DataStatus applyInterleave(float codes);
@@ -268,23 +268,19 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     DataStatus resetInterleave();
     calibration::InterleaveFile &interleaveFile() { return interleaveFile_; }
     double gainInForce(unsigned channel,unsigned range) const { return scopeCalibration_.gain().factor(channel,range); }
-    // The HIGH ADC's offset a new interleaved record takes, frozen in its metadata: the B2 service
-    // profile (applied or saved) else the factory record's (ScopeCalibration::interleaveOffset); and
-    // the saved one.
+    // The ZT706S offset in force and the saved profile. Each captured record keeps its own correction.
     float interleaveOffset() const { return scopeCalibration_.interleaveOffset(); }
     // No factory record: the Scope runs on the built-in defaults (ScopeCalibration::nominal), approximate.
     bool scopeNominal() const { return scopeCalibration_.nominal(); }
     const calibration::InterleaveProfile &savedInterleave() const { return interleaveFile_.values(); }
-    // Interleave of CH1 (InterleaveRule): the ZT703S user's choice (Settings > Device > Performance >
-    // Interleave CH1; off by default, any other board accepts only off), what keeps a request from it.
+    // Interleave CH1 mode and the conditions that keep a request from interleaving.
     bool selectInterleave(bool on) { return selectInterleave(on ? scope::InterleaveMode::On : scope::InterleaveMode::Off); }
     bool selectInterleave(scope::InterleaveMode mode);
     bool interleaveSelected() const;
     uint32_t interleaveBlockers(const ScopeRequest &request) const;
     uint32_t interleaveBlockers() const { return interleaveBlockers(request_); }
-    // ZT703S interleave offset of the clock that runs (Scope calibration > Interleave offset): begin
-    // (Ok, Busy, InvalidArgument: not interleaving now or not Auto, Unsupported), cancel, its state;
-    // whether the clock that runs has one (else its records interleave uncalibrated, offset 0).
+    // Measure with grounded CH1 in Auto trigger while interleaving. The ZT706S saves a single
+    // service offset, and the ZT703S saves one for the current timing.
     DataStatus beginInterleaveOffset(uint32_t now);
     void cancelInterleaveOffset();
     const calibration::InterleaveOffsetMeasurement &interleaveMeasurement() const { return interleaveMeasure_; }

@@ -3,9 +3,8 @@
 #include <cstdint>
 
 namespace openosc::calibration {
-// The ZT703S interleave offset as the user measures it (Settings > Device > Scope calibration >
-// Interleave offset): in the real opposed-clock interleave of the run mode that runs, on a quiet CH1
-// (grounded or a steady DC), records captured WITHOUT the offset correction. The offset is
+// The interleave offset is measured from uncorrected records with a quiet CH1 input in interleave.
+// The offset is
 // mean(LOW, odd ring positions) - mean(HIGH, even) over Records records, so adding it to the HIGH
 // points (InterleaveCorrection) aligns the two ADCs. Bounded: MaximumPoints of each record, one record
 // a main-loop pass, a deadline. The input must be quiet: each ADC's spread about its own mean within

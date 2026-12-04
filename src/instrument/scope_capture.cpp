@@ -207,12 +207,11 @@ bool DataAccess::selectInterleave(scope::InterleaveMode mode) {
     if (!scopeHeld_) configureScopeCore(request_, true);
     return false;
 }
-// The HIGH ADC's offset a new interleaved record takes, frozen in its metadata: the ZT706S's service
-// or factory correction; the ZT703S's measured one of the clock that runs (none of the factory's: its
-// record holds an in-phase one), 0 where none was measured and while one is being measured.
+// A record keeps its own HIGH ADC correction. Calibration captures always use raw ADC codes.
+// Other captures use the service or factory offset on ZT706S and a measured timing on ZT703S.
 float DataAccess::recordInterleaveOffset() const {
-    if (factoryInterleave()) return interleaveOffset();
     if (interleaveMeasure_.active()) return 0.f;
+    if (factoryInterleave()) return interleaveOffset();
     const auto *clocked = scopeCalibration_.interleave().at(TimerClock::apb1(), adcDividerAt(TimerClock::apb1()));
     return clocked ? clocked->offset : 0.f;
 }
@@ -223,20 +222,23 @@ const float *DataAccess::interleaveOffsetAtClock() const {
 bool DataAccess::interleaveCalibrated() const {
     return factoryInterleave() || interleaveOffsetAtClock() != nullptr;
 }
-// The ZT703S interleave offset (InterleaveOffsetMeasurement), an asynchronous bounded operation:
+// InterleaveOffsetMeasurement is an asynchronous bounded operation on both models:
 // begun only where a finite record would interleave now (the choice on, CH1 alone, Auto, not
 // HOLD, no calibration, AutoSetup or recording); the capture restarts without the correction; each
-// fresh record is taken once as serviceScopeFrames inspects it; the result is saved for the clock that
-// runs and the capture restarts with it. A failure, timeout, cancel or a change of the conditions ends
+// fresh record is taken once as serviceScopeFrames inspects it. The result is saved to the model's
+// offset profile and capture restarts with it. A failure, timeout, cancel or a change of the conditions ends
 // it with the profile in force unchanged; HOLD and records already captured are never touched.
 DataStatus DataAccess::beginInterleaveOffset(uint32_t now) {
-    if (!board::Current::Features.selectableInterleave) return DataStatus::Unsupported;
+    if (!board::Current::Features.interleaveControl()) return DataStatus::Unsupported;
     if (!calibration_.valid()) return DataStatus::Uncalibrated; // The saved offset needs a factory CRC.
-    if (interleaveMeasure_.active() || zeroBusy() || internalCapture() || recorder_.busy() || scopeHeld_ ||
-        !active_ || !scopeEnabled()) return DataStatus::Busy;
-    if (!interleaving(request_) || request_.rolling() || request_.trigger.mode != scope::TriggerMode::Auto)
+    if (interleaveMeasure_.active() || zeroBusy() || zeroBlocked_ || internalCapture() || recorder_.busy() ||
+        scopeHeld_ || holdPending_ || !active_ || stopping_ || !scopeEnabled()) return DataStatus::Busy;
+    const uint32_t coreHz = TimerClock::apb1();
+    // The single ZT706S offset is measured at the factory interleave clock.
+    if ((factoryInterleave() && coreHz != scope::InterleavePolicy::TimerHz) ||
+        !interleaving(request_) || request_.rolling() || request_.trigger.mode != scope::TriggerMode::Auto)
         return DataStatus::InvalidArgument;
-    interleaveMeasure_.begin(now, TimerClock::apb1(), sequence_ + 1);
+    interleaveMeasure_.begin(now, coreHz, sequence_ + 1);
     interleaveGeneration_ = scopeCalibration_.generation();
     lastCalibration_ = LastCalibration::Interleave;
     ++calibrationRuns_;
@@ -254,8 +256,8 @@ void DataAccess::endInterleaveOffset(calibration::InterleaveOffsetMeasurement::R
 // The conditions it was begun under: not held, the same clock, the request still interleaving (the
 // choice, CH1 alone), Auto, Scope, and the front-end offsets (zero, PWM) it began under.
 bool DataAccess::interleaveMeasureHolds(const ScopeRequest &r) const {
-    return !scopeHeld_ && TimerClock::apb1() == interleaveMeasure_.coreHz() && interleaving(r) &&
-           r.trigger.mode == scope::TriggerMode::Auto && scopeEnabled() &&
+    return active_ && !stopping_ && !scopeHeld_ && !recorder_.busy() && TimerClock::apb1() == interleaveMeasure_.coreHz() &&
+           interleaving(r) && !r.rolling() && r.trigger.mode == scope::TriggerMode::Auto && scopeEnabled() &&
            interleaveGeneration_ == scopeCalibration_.generation();
 }
 void DataAccess::serviceInterleaveOffset(uint32_t now) {
@@ -269,16 +271,23 @@ void DataAccess::serviceInterleaveOffset(uint32_t now) {
 void DataAccess::finishInterleaveOffset() {
     using Result = calibration::InterleaveOffsetMeasurement::Result;
     if (interleaveMeasure_.result() == Result::Measured) {
-        auto profile = scopeCalibration_.interleave(); // The ZT706S fields and other clocks kept.
+        calibration::InterleaveProfile profile;
+        bool valid = true;
+        if constexpr (factoryInterleave()) {
+            profile.enabled = true;
+            profile.offset = interleaveMeasure_.offset();
+        } else {
+            profile = scopeCalibration_.interleave();
+            // Update this timing, reusing a slot only if its timing is no longer a run mode.
+            const auto current = [](uint32_t coreHz, uint32_t divider) {
+                for (const auto &mode : RunModes) if (mode.coreHz == coreHz && mode.adcDivider == divider) return true;
+                return false;
+            };
+            const uint32_t coreHz = interleaveMeasure_.coreHz();
+            valid = profile.measured(coreHz, adcDividerAt(coreHz), interleaveMeasure_.offset(), current);
+        }
         profile.factoryCrc = calibration_.crc();
-        // This timing's entry; one of a timing no run mode has any more may give its place.
-        const auto current = [](uint32_t coreHz, uint32_t divider) {
-            for (const auto &mode : RunModes) if (mode.coreHz == coreHz && mode.adcDivider == divider) return true;
-            return false;
-        };
-        if (!profile.measured(interleaveMeasure_.coreHz(), adcDividerAt(interleaveMeasure_.coreHz()), interleaveMeasure_.offset(), current) ||
-            !saveInterleaveProfile(profile) ||
-            !scopeCalibration_.setInterleave(profile))
+        if (!valid || !saveInterleaveProfile(profile) || !scopeCalibration_.setInterleave(profile))
             interleaveMeasure_.end(Result::SaveFailed);
     }
     interleaveRestart_ = true; // The next pass: records with the correction in force (serviceInterleaveOffset).
@@ -288,8 +297,8 @@ void DataAccess::finishInterleaveOffset() {
 scope::FrontendSettings DataAccess::appliedFrontend(const ScopeRequest &r) const {
     auto settings=r.frontend;
     settings.interleave=interleaving(r);
-    settings.rangeBoost=settings.interleave && !r.rolling() && (factoryInterleave() ? interleave_.boost()
-        : interleaveHeadroom_ && !interleaveMeasure_.active());
+    settings.rangeBoost=settings.interleave && !r.rolling() && !interleaveMeasure_.active() &&
+        (factoryInterleave() ? interleave_.boost() : interleaveHeadroom_);
 #ifdef OPENOSC_INTERLEAVE_PROBE
     settings.sharedInput=probe_.active() && probe_.applied(probeInputs(r)) == scope::ProbeMode::SharedInput;
 #endif
@@ -299,11 +308,11 @@ scope::FrontendSettings DataAccess::appliedFrontend(const ScopeRequest &r) const
 // (the record's own analysis, bounded) for the range correction and display gain of the next capture.
 void DataAccess::observeInterleave(const scope::FrameView &frame) {
     const auto &m=frame.metadata();
-    if (m.layout != scope::Layout::InterleavedCh1 || m.rolling) return;
+    if (m.layout != scope::Layout::InterleavedCh1 || m.rolling || interleaveMeasure_.active()) return;
     if (!factoryInterleave()) {
         // Repeated rails in the acquired codes indicate a lost signal peak. Take the next
         // calibrated hardware range for new records while keeping the selected V/div on screen.
-        if (interleaveHeadroom_ || interleaveMeasure_.active() || !m.channels[0].calibrated || request_.frontend.range[0] >= 10)
+        if (interleaveHeadroom_ || !m.channels[0].calibrated || request_.frontend.range[0] >= 10)
             return;
 #if OPENOSC_BOARD == 703
         if (matchCalibrating_) return; // Keep the physical range fixed across calibration tones.
@@ -395,7 +404,7 @@ scope::ChannelMetadata DataAccess::scopeChannelFor(const ScopeRequest &request, 
     if constexpr (factoryInterleave()) {
         const auto applied = appliedFrontend(request);
         if (c < 2) range = applied.physicalRange(c);
-        if (c == 0 && applied.interleave && !request.rolling()) gain = interleave_.gain();
+        if (c == 0 && applied.interleave && !request.rolling() && !interleaveMeasure_.active()) gain = interleave_.gain();
     }
     return calibration::ChannelScale::describe(scopeCalibration_,zeroFile_.values(),!zeroTrial(),request,c,range,gain);
 }

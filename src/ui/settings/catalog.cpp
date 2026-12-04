@@ -115,7 +115,7 @@ constexpr SettingsEntry calibration[] = {
     {TextId::SettingsUseFactoryZero, Action::FactoryZero},
     {TextId::Back, Action::Back},
 };
-// The ZT706S's (interleaved CH1): the same page with its service offset.
+// The ZT706S's (interleaved CH1): the same page with its service offset, set by hand or measured.
 constexpr SettingsEntry interleaveCalibration[] = {
     {TextId::SettingsHardwareZeroPwm, Action::CalibrateHardwareZero},
     {TextId::SettingsSoftwareZero, Action::CalibrateZero},
@@ -143,6 +143,7 @@ constexpr SettingsEntry interleave[] = {
     {TextId::SettingsOffset, Action::InterleaveOffset},
     {TextId::SettingsInForce, Action::InterleaveInForce},
     {TextId::SettingsSaved, Action::InterleaveSaved},
+    {TextId::SettingsStartMeasurement, Action::MeasureInterleave}, // GitHub #405: the offset measured on grounded CH1 and saved.
     {TextId::SettingsSave, Action::SaveInterleave},
     {TextId::Cancel, Action::CancelInterleave},
     {TextId::SettingsResetToFactory, Action::ResetInterleave},

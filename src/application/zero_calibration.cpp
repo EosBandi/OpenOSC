@@ -4,7 +4,6 @@
 #include "openosc/ui/editors/gain_progress.hpp"
 #include "openosc/platform/clocks.hpp"
 #include "openosc/platform/input.hpp"
-#include <cmath>
 #include <cstdio>
 
 namespace openosc {
@@ -97,12 +96,11 @@ void ApplicationController::disableGain(uint32_t now) {
 }
 // InterleaveOffset: its finished edit, in force for new records (a preview, not saved); Save,
 // Cancel (back to the saved one) and Reset to factory are the profile's own actions. Afterwards
-// the Offset row shows what is in force, also after a refusal.
+// the Offset row shows what is in force, also after a refusal (settingsRows).
 void ApplicationController::interleaveAction(ui::SettingsAction action,uint32_t now) {
     using A=ui::SettingsAction;
     const auto status=action==A::InterleaveOffset ? data_.applyInterleave(calibrationDraft_.interleaveTenths/10.0f) :
         action==A::SaveInterleave ? data_.saveInterleave() : action==A::CancelInterleave ? data_.cancelInterleave() : data_.resetInterleave();
-    calibrationDraft_.interleaveTenths=int32_t(std::lround(data_.interleaveOffset()*10));
     view_.notify(status==DataStatus::Ok ? Tooltip::Done : status==DataStatus::Unsupported || status==DataStatus::Busy ||
                  status==DataStatus::InvalidArgument ? Tooltip::Unavailable : Tooltip::Critical,
                  status==DataStatus::Ok ? (action==A::InterleaveOffset ? tr(TextId::MsgOffsetInForceForNewRecordsNot) :

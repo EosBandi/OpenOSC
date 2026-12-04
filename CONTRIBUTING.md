@@ -90,8 +90,8 @@ OpenOSC is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.
 
 By submitting a new contribution to this project, you agree to license the original material
 in your contribution under the [MIT License](https://opensource.org/license/mit).
-This permits its use in both open-source and proprietary software, including commercial editions
-of OpenOSC, subject to the terms of the MIT License.
+This permits its use in both open-source and proprietary software, subject to the terms of the
+MIT License.
 
 You retain copyright ownership of your contribution and confirm that you have the necessary
 rights to grant this license. Third-party material must be identified and must not be

@@ -21,7 +21,8 @@ struct PortalRequest {
 
 class Network {
 public:
-    explicit Network(Bridge &bridge) : bridge_(bridge) {}
+    Network(Bridge &bridge, const ScpiTrustedHosts &trustedScpiHosts)
+        : bridge_(bridge), webScpi_(bridge, trustedScpiHosts) {}
     bool initialize();
     void shutdown();
     void poll(uint32_t now);
@@ -71,7 +72,7 @@ private:
     void offerDns(uint32_t ip);
     bool saveDevelopment(bool enabled);
     Bridge &bridge_;
-    ScpiWebSocket webScpi_{bridge_};
+    ScpiWebSocket webScpi_;
     LocalName localName_;
     esp_netif_t *sta_ = nullptr, *ap_ = nullptr;
     nvs_handle_t nvs_ = 0;

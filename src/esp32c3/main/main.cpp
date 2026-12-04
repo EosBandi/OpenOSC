@@ -86,6 +86,7 @@ void startUart() {
 
 class Controller {
 public:
+    Controller() { trustedScpiHosts_.load(); }
     [[noreturn]] void standalone() {
         if (!network_.initialize()) sleep();
         const bool wifi = network_.mode(Mode::AccessPoint, milliseconds());
@@ -468,11 +469,12 @@ private:
         if (!ok) reply_.data[0] = uint8_t(Result::Failed);
     }
     Bridge bridge_;
-    Network network_{bridge_};
+    ScpiTrustedHosts trustedScpiHosts_;
+    Network network_{bridge_, trustedScpiHosts_};
     RemoteScpi remote_{bridge_};
     FileMailbox files_;
     SignalSnapshot signal_;
-    Portal portal_{network_, files_, remote_, signal_};
+    Portal portal_{network_, files_, remote_, signal_, trustedScpiHosts_};
     Bluetooth bluetooth_{bridge_};
     Receiver wire_;
     LongFrame long_{};

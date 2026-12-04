@@ -61,8 +61,9 @@ h3{font-size:.95rem;font-weight:650}
   .row>.fields:first-child{grid-column:1 / 3;align-self:end}
 }
 label{display:grid;align-content:end;gap:.25rem;color:var(--muted);font-size:.85rem;font-weight:550;min-width:0}
-input,select,button,.button{font:inherit;min-height:42px;border-radius:6px}
-input,select{width:100%;min-width:0;font-size:1rem;border:1px solid var(--edge);background:var(--field);color:var(--ink);padding:.45rem .6rem}
+input,select,textarea,button,.button{font:inherit;min-height:42px;border-radius:6px}
+input,select,textarea{width:100%;min-width:0;font-size:1rem;border:1px solid var(--edge);background:var(--field);color:var(--ink);padding:.45rem .6rem}
+textarea{resize:vertical}
 input[type=file]{font-size:.9rem;padding:.35rem .4rem}
 input::file-selector-button{margin-right:.5rem;color:var(--ink);background:#24313d;border:0;border-radius:4px;padding:.3rem .55rem;font:inherit}
 button,.button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;border:1px solid transparent;padding:.4rem .9rem;

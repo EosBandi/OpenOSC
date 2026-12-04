@@ -133,7 +133,11 @@ If routine status polling or a SCPI exchange times out on the GPIO link, the ins
 
 ### WebSocket transport for browser clients
 
-Enable **Wi-Fi SCPI** and connect to `ws://openosc.local:5026/scpi` or use the instrument's IPv4 address. Use a trusted network for this plaintext connection. The endpoint accepts the Wireless Module's web origins, `https://fyfar.github.io`, and native clients that omit the Origin header. An occupied wireless session returns HTTP 409 during the handshake.
+Enable **Wi-Fi SCPI** and connect to `ws://openosc.local:5026/scpi` or use the instrument's IPv4 address. Use a trusted network for this plaintext connection. The endpoint accepts the Wireless Module's built-in web origins, configured trusted hostnames, `https://fyfar.github.io`, and native clients that omit the Origin header. An occupied wireless session returns HTTP 409 during the handshake.
+
+To open the built-in panel through a custom local DNS name, first point the name to the module's IP address in your DNS server. Open the web admin at `http://openosc.local` or the module's IPv4 address and go to **Services → SCPI WebSocket**. Enter one trusted hostname per line, such as `zt-703s`, and select **Save hostnames**. The module stores the list across restarts. Open `http://zt-703s/panel/` to use the alias.
+
+Each name authorizes its exact HTTP origin on the default port for new WebSocket connections. Enter bare hostnames without wildcard characters, ports or paths. Only add names you control. Clear the field and save to remove the custom entries.
 
 - Open the socket without a WebSocket subprotocol and set `binaryType = "arraybuffer"`.
 - Send newline-terminated SCPI commands as text or binary. Keep client messages at or below 1,024 bytes.

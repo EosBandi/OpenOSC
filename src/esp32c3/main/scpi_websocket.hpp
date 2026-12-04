@@ -1,12 +1,14 @@
 #pragma once
 
 #include "bridge.hpp"
+#include "scpi_trusted_hosts.hpp"
 #include "esp_http_server.h"
 
 namespace openosc::companion {
 class ScpiWebSocket {
 public:
-    explicit ScpiWebSocket(Bridge &bridge) : bridge_(bridge) {}
+    ScpiWebSocket(Bridge &bridge, const ScpiTrustedHosts &trustedHosts)
+        : bridge_(bridge), trustedHosts_(trustedHosts) {}
     void poll(uint32_t now, uint32_t ipv4);
     void stop();
 
@@ -18,6 +20,7 @@ private:
     static void drain(void *context);
 
     Bridge &bridge_;
+    const ScpiTrustedHosts &trustedHosts_;
     httpd_handle_t server_ = nullptr;
     std::atomic<int> client_{-1};
     std::atomic<bool> workQueued_{false};

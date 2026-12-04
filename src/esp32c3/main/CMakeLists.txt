@@ -7,7 +7,7 @@ if(OPENOSC_COMPANION_RECOVERY)
 else()
     idf_component_register(
         SRCS ${common_sources} "main.cpp" "network.cpp" "portal.cpp" "file_portal.cpp" "bluetooth.cpp"
-             "scpi_websocket.cpp" "remote_scpi.cpp"
+             "scpi_websocket.cpp" "scpi_trusted_hosts.cpp" "remote_scpi.cpp"
              "swd/dap_probe.cpp" "swd/swd_service.cpp" "swd/arm/DAP.c" "swd/arm/SW_DP.c"
         INCLUDE_DIRS "." "../../../include" "swd" "swd/arm"
         REQUIRES ${common_requires} esp_driver_uart bt PRIV_REQUIRES tcp_transport mbedtls http_parser)

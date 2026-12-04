@@ -12,6 +12,8 @@
 #include "lwip/sockets.h"
 #include <cstring>
 #include <iterator>
+#include <memory>
+#include <new>
 #include <string_view>
 
 namespace openosc::companion {
@@ -48,6 +50,12 @@ uint32_t localIpv4(httpd_req_t *req) {
     }
 #endif
     return 0;
+}
+
+bool localAdminOrigin(httpd_req_t *req) {
+    char origin[80];
+    return httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof origin) == ESP_OK &&
+           LocalName::matchesHttpOrigin(origin, localIpv4(req));
 }
 }
 
@@ -98,15 +106,14 @@ esp_err_t Portal::serve(httpd_req_t *req) {
         }
 #endif
         if (!std::strcmp(req->uri, "/signal")) return web::signalLevels(req, signal_.load());
-        return std::strcmp(req->uri, "/") ? ota::updateStatus(req, "application") :
-            web::settings(req, network_.wifiPower(), signal_.load(), network_.developmentAllowed(), network_.developmentEnabled(),
-                          swdReady_.load(), swdFailed_.load(), remote_.enabled(), remote_.connected());
+        return std::strcmp(req->uri, "/") ? ota::updateStatus(req, "application") : settingsPage(req);
     }
     if (!httpSameOrigin(req)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid origin");
     if (!std::strcmp(req->uri, "/files")) return serveFiles(req, files_);
     if (!std::strcmp(req->uri, "/update")) return update(req, false);
     if (!std::strcmp(req->uri, "/update/recovery")) return update(req, true);
     if (!std::strcmp(req->uri, "/remote")) return remoteSettings(req);
+    if (!std::strcmp(req->uri, "/scpi-hosts")) return scpiHostSettings(req);
     if (!std::strcmp(req->uri, "/swd")) {
         if (req->content_len) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Unexpected request body");
         if (!network_.developmentEnabled()) {
@@ -180,12 +187,42 @@ esp_err_t Portal::serve(httpd_req_t *req) {
     return sent;
 }
 
+esp_err_t Portal::settingsPage(httpd_req_t *req) {
+    char hosts[ScpiTrustedHosts::TextBytes];
+    trustedScpiHosts_.text(hosts);
+    return web::settings(req, network_.wifiPower(), signal_.load(), network_.developmentAllowed(), network_.developmentEnabled(),
+                         swdReady_.load(), swdFailed_.load(), remote_.enabled(), remote_.connected(), hosts);
+}
+
+esp_err_t Portal::scpiHostSettings(httpd_req_t *req) {
+    if (!localAdminOrigin(req)) {
+        httpd_resp_set_status(req, "403 Forbidden");
+        return httpd_resp_sendstr(req, "Open the Wireless Module admin page at openosc.local or its IPv4 address to edit trusted hostnames.");
+    }
+    // The browser can encode each character as %XX and sends textarea line endings as CRLF.
+    constexpr size_t MaxFormBytes = 3 * ScpiTrustedHosts::InputBytes + sizeof "hosts=";
+    if (req->content_len >= MaxFormBytes)
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "The hostname list is too long.");
+    const size_t capacity = req->content_len + 1;
+    std::unique_ptr<char[]> form(new (std::nothrow) char[capacity]);
+    if (!form) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not read the hostname list.");
+    // Decode in place. The output begins before the encoded value and never grows ahead of it.
+    if (!readForm(req, form.get(), capacity) || !field(form.get(), "hosts", form.get(), capacity))
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid hostname form.");
+    switch (trustedScpiHosts_.save(form.get())) {
+    case ScpiTrustedHosts::SaveResult::Saved:
+        return web::accepted(req, "Trusted SCPI hostnames saved.", "services");
+    case ScpiTrustedHosts::SaveResult::Invalid:
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Enter one plain DNS hostname per line within the list limit.");
+    case ScpiTrustedHosts::SaveResult::StorageFailure:
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not save trusted SCPI hostnames.");
+    }
+    return ESP_FAIL;
+}
+
 esp_err_t Portal::remoteSettings(httpd_req_t *req) {
     wifi_mode_t mode;
-    char origin[80];
-    if (esp_wifi_get_mode(&mode) != ESP_OK || mode == WIFI_MODE_NULL ||
-        httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof origin) != ESP_OK ||
-        !LocalName::matchesHttpOrigin(origin, localIpv4(req))) {
+    if (esp_wifi_get_mode(&mode) != ESP_OK || mode == WIFI_MODE_NULL || !localAdminOrigin(req)) {
         httpd_resp_set_status(req, "403 Forbidden");
         return httpd_resp_sendstr(req, "Open the Wireless Module admin page at openosc.local or its IPv4 address to configure internet access.");
     }
@@ -233,8 +270,8 @@ void Portal::poll(bool up, bool swdReady) {
     if (!up) { stop(); return; }
     if (server_) return;
     static constexpr const char *Paths[] = {
-        "/", "/mode", "/join", "/services", "/remote", "/development", "/swd", "/time", "/tx-power", "/ap-password", "/files", "/update", "/update/recovery", "/update/status",
-        "/signal",
+        "/", "/mode", "/join", "/services", "/remote", "/scpi-hosts", "/development", "/swd", "/time",
+        "/tx-power", "/ap-password", "/files", "/update", "/update/recovery", "/update/status", "/signal",
 #if OPENOSC_PANEL_BUNDLE
         "/panel", "/panel/", "/panel/download",
 #endif

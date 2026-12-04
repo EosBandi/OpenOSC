@@ -1,0 +1,40 @@
+name: Contribution license
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: contribution-license-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  mit-agreement:
+    name: MIT contribution agreement
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify explicit MIT agreement
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+              body = json.load(event)["pull_request"].get("body") or ""
+
+          expected = "I have read and agree to the [contribution licensing terms](https://github.com/bve/OpenOSC/blob/main/CONTRIBUTING.md#contribution-licensing) and license the original material in my contribution under the MIT License."
+          accepted = any(
+              line.strip() in ("- [x] " + expected, "- [X] " + expected)
+              for line in body.splitlines()
+          )
+          if not accepted:
+              print("::error::Please read CONTRIBUTING.md and check the MIT contribution licensing agreement in the pull request description.")
+              raise SystemExit(1)
+
+          print("MIT contribution licensing agreement accepted.")
+          PY

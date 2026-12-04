@@ -156,7 +156,8 @@ contain fewer samples.
 
 In RUN, each frame or envelope query waits for a fresh acquisition.
 Set the host read timeout above one second plus the configured record
-duration, up to 201 seconds on the slowest acquisition. If no new record
+duration plus the larger of one second and a quarter of it, up to 251 seconds
+on the slowest acquisition. If no new record
 arrives in that time, the reply is `NAN` and the error queue reports `-230`.
 In HOLD or after a completed Single, each query returns the held record.
 

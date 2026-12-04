@@ -16,3 +16,4 @@
 - [ ] The change does not write to the factory block (`0x08000000`–`0x0801FFFF`)
 - [ ] `vendor/` is unchanged, or a third-party component is updated as a whole
 - [ ] README updated if the behaviour or the installation changed
+- [ ] I have read and agree to the [contribution licensing terms](https://github.com/bve/OpenOSC/blob/main/CONTRIBUTING.md#contribution-licensing) and license the original material in my contribution under the MIT License.

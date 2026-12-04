@@ -321,16 +321,20 @@ void Engine::endMeasure() {
 void Engine::waitFrame(const char *query, bool fresh) {
     if (!waitingWaveform_) {
         uint64_t recordMs = 0;
-        if (fresh && !backend_.held()) {
+        fresh = fresh && !backend_.held();
+        if (fresh) {
             const auto *plan = backend_.configuration();
             if (plan && plan->samplesPerSecond.valid()) {
                 const auto rate = plan->samplesPerSecond;
                 recordMs = (1000ULL * plan->samples * rate.denominator + rate.numerator - 1) / rate.numerator;
-            } else recordMs = backend_.scopeRequest().timebaseNs / 100000; // Ten divisions in ms.
+            } else recordMs = (backend_.scopeRequest().timebaseNs + 99999) / 100000; // Ten divisions in ms.
         }
         constexpr uint32_t MaximumRecordWaitMs = 200000; // Ten divisions at the slowest timebase.
         waitingWaveform_ = true; pendingWave_ = query;
-        deadline_ = now_ + 1000 + uint32_t(std::min<uint64_t>(recordMs, MaximumRecordWaitMs));
+        // Re-arming and the pretrigger let a fresh record end up to about 1.1 s plus 5 % after its own length,
+        // so the wait adds the larger of one second and a quarter of the record.
+        const uint64_t record = std::min<uint64_t>(recordMs, MaximumRecordWaitMs);
+        deadline_ = now_ + 1000 + uint32_t(fresh ? record + std::max<uint64_t>(1000, record / 4) : 0);
         return;
     }
     if (int32_t(now_ - deadline_) < 0) return;

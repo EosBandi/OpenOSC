@@ -154,10 +154,11 @@ the number of buckets in type 1. The bytes use the same vertical scaling
 and offset as the existing `WAV:DATA?` byte format. The last bucket may
 contain fewer samples.
 
-In RUN, each frame or envelope query waits for a fresh acquisition.
-Set the host read timeout above one second plus the configured record
-duration, up to 201 seconds on the slowest acquisition. If no new record
-arrives in that time, the reply is `NAN` and the error queue reports `-230`.
+In RUN, each frame, preview or envelope query waits for a fresh acquisition.
+The instrument allows one second plus the configured record duration and the
+larger of one second or a quarter of that duration. Set the host read timeout
+above this limit, which can reach 251 seconds at the slowest timebase.
+If no new record arrives in time, the reply is `NAN` and the error queue reports `-230`.
 In HOLD or after a completed Single, each query returns the held record.
 
 `WAV:VIEW?` prepares the min/max pairs in a small buffer and releases the source record

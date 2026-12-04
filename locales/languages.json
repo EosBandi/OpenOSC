@@ -5,6 +5,7 @@
         {"code": "zh-CN", "complete": true},
         {"code": "ru", "complete": true},
         {"code": "es", "complete": true},
-        {"code": "uk", "complete": true}
+        {"code": "uk", "complete": true},
+        {"code": "fr", "complete": true}
     ]
 }

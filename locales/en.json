@@ -1149,6 +1149,7 @@
         "match_check_tones": "Check tones",
         "match_median_improvement": "Median improvement",
         "match_reference": "Reference",
+        "match_reference_frequency": "Reference frequency",
         "match_passed": "{count} passed",
         "match_fit_step": {
             "full": "Fit {step}/{steps}",
@@ -1892,6 +1893,7 @@
         "gain_input": "Input",
         "gain_retry_ground_row": "Retry ground",
         "gain_ground": "Ground",
+        "gain_reference_voltage": "Reference voltage",
         "gain_reference_applied": "Reference applied",
         "gain_measured_span": "Measured span",
         "gain_correction": "Correction",

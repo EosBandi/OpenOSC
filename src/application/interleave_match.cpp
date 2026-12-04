@@ -54,7 +54,7 @@ public:
         switch (row) {
         case 0: name = tr(TextId::MsgCaptureRate); break;
         case 1: name = tr(wizard_.step() == Step::Review ? TextId::MatchCheckTones : TextId::SettingsProgress); break;
-        case 2: name = tr(wizard_.step() == Step::Review ? TextId::MatchMedianImprovement : TextId::MatchReference); break;
+        case 2: name = tr(wizard_.step() == Step::Review ? TextId::MatchMedianImprovement : TextId::MatchReferenceFrequency); break;
         case Primary:
             switch (wizard_.step()) {
             case Step::Reference: name = tr(TextId::MsgMeasureTone); break;

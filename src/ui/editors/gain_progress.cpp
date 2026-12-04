@@ -40,10 +40,10 @@ GainProgress::Action GainProgress::action(unsigned row) const {
 unsigned GainProgress::defaultRow() const { return 3; }
 void GainProgress::name(unsigned row, char *output, size_t capacity) const {
     using T = TextId;
-    static constexpr T Measuring[] = {T::GainCell, T::GainStep, T::MatchReference, T::Cancel};
-    static constexpr T Retry[] = {T::GainCell, T::GainInput, T::MatchReference, T::GainRetryGroundRow, T::Cancel};
-    static constexpr T Waiting[] = {T::GainCell, T::GainGround, T::MatchReference, T::GainReferenceApplied, T::Cancel};
-    static constexpr T Review[] = {T::GainMeasuredSpan, T::MatchReference, T::GainCorrection, T::SettingsSave, T::Cancel};
+    static constexpr T Measuring[] = {T::GainCell, T::GainStep, T::GainReferenceVoltage, T::Cancel};
+    static constexpr T Retry[] = {T::GainCell, T::GainInput, T::GainReferenceVoltage, T::GainRetryGroundRow, T::Cancel};
+    static constexpr T Waiting[] = {T::GainCell, T::GainGround, T::GainReferenceVoltage, T::GainReferenceApplied, T::Cancel};
+    static constexpr T Review[] = {T::GainMeasuredSpan, T::GainReferenceVoltage, T::GainCorrection, T::SettingsSave, T::Cancel};
     const auto *names = Measuring;
     switch (gain_.step()) {
     case Step::RetryGround: names = Retry; break;
@@ -77,7 +77,7 @@ void GainProgress::value(unsigned row, char *output, size_t capacity) const {
             const auto failure = gain_.failure();
             i18n::copy(output, capacity, failure == calibration::GainCalibration::Failure::Saturated ? TextId::GainAtLimit :
                        failure == calibration::GainCalibration::Failure::Unstable ? TextId::GainUnstable : TextId::GainOutsideZero);
-        } else i18n::format<TextId::GainPhasePercent>(output, capacity, tr(step == Step::Ground ? TextId::GainGround : TextId::MatchReference),
+        } else i18n::format<TextId::GainPhasePercent>(output, capacity, tr(step == Step::Ground ? TextId::GainGround : TextId::GainReferenceVoltage),
                                                       i18n::Integer(long(gain_.percent())));
     } else if (row == 2) plot::Format::exactMillivolts(millivolts(gain_.referenceVolts()), output, capacity);
 }

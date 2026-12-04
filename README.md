@@ -196,7 +196,7 @@ Captured on a ZT703S running OpenOSC. The Bode screens replay a recorded twin-T 
 
 **Interface and files**
 
-- English, Simplified Chinese, Russian, Spanish and Ukrainian, with customizable layouts, color schemes and high-contrast menus
+- English, Simplified Chinese, Russian, Spanish, Ukrainian and French, with customizable layouts, color schemes and high-contrast menus
 - PNG screenshots with a built-in viewer and editable JSON settings
 - Device uptime, wake on measurement, hold-to-power-off and watchdog restart
 
@@ -377,7 +377,7 @@ next to that directory. The script stages these files.
 
 - One `.ZTK` Recovery and one English `.OSC` for each model.
 - `OpenOSC-Localized-Firmware-vX.Y.Z.zip` with both models' English + Chinese, English + Russian,
-  English + Spanish and English + Ukrainian `.OSC` files.
+  English + Spanish, English + Ukrainian and English + French `.OSC` files.
 - `OpenOSC-ESP32-C3-vX.Y.Z.zip` with the USB installer, the module app update and the module Recovery
   update. [Wireless Module installation](src/esp32c3/README.md#build-and-install)
 

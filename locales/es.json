@@ -1519,6 +1519,7 @@
             "short": "Mejora med."
         },
         "match_reference": "Referencia",
+        "match_reference_frequency": "Frecuencia de referencia",
         "match_passed": "{count} superadas",
         "match_fit_step": "Ajuste {step}/{steps}",
         "match_check_step": "Prueba {step}/{steps}",
@@ -2432,6 +2433,7 @@
             "short": "Otra vez a GND"
         },
         "gain_ground": "Masa",
+        "gain_reference_voltage": "Tensión de referencia",
         "gain_reference_applied": {
             "full": "Referencia aplicada",
             "short": "Ref. aplicada"

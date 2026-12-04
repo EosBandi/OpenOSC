@@ -362,6 +362,57 @@ bool meterPalettes(ApplicationView &view, lv_display_t *display, const Theme &th
     if (ok) std::puts("DMM Base colors: Amber and Paper colour the top bar and cards; Dark, overrides, menus, Scope and GEN keep theirs");
     return ok;
 }
+// Check the generator's localized output state (#403) before the first snapshot, after an update,
+// and after switching languages. The top badge also shows communication and hardware status.
+bool generatorStates(ApplicationView &view, const Theme &theme) {
+    const auto badge = [&] { return lv_label_get_text(view.element(ElementId::Status)); };
+    const auto output = [&] { return lv_label_get_text(view.softKeys().value(3)); };
+    bool ok = true;
+    const auto expect = [&](const char *what, const char *shown, TextId id) {
+        const char *expected = tr(id);
+        if (std::strcmp(shown, expected) == 0) return;
+        std::printf("Generator state FAILED: %s shows \"%s\", expected \"%s\"\n", what, shown, expected);
+        ok = false;
+    };
+    ApplicationState state;
+    state.mode = MeasurementMode::Generator;
+    const auto open = [&](const char *code) { // Settings > Language rebuilds the view.
+        i18n::select(i18n::find(code));
+        view.build(theme);
+        view.measurement(state);
+    };
+    const auto language = i18n::language();
+    open("de");
+    expect("the placeholder badge", badge(), TextId::Off);
+    expect("the placeholder Output card", output(), TextId::Off);
+    generator::Snapshot snapshot;
+    snapshot.status = DataStatus::Ok;
+    snapshot.enabled = true;
+    view.generator(snapshot);
+    expect("the badge", badge(), TextId::On);
+    expect("the Output card", output(), TextId::On);
+    open("fr");
+    expect("the badge after a language switch", badge(), TextId::On);
+    expect("the Output card after a language switch", output(), TextId::On);
+    const struct { DataStatus status; TextId text; } exchangeStates[] = {
+        {DataStatus::Busy, TextId::GeneratorSending},
+        {DataStatus::Timeout, TextId::GeneratorNoAck},
+        {DataStatus::HardwareError, TextId::GeneratorOutputError},
+    };
+    for (const auto &exchange : exchangeStates) {
+        snapshot.status = exchange.status;
+        view.generatorStatus(snapshot);
+        expect("the badge's exchange state", badge(), exchange.text);
+    }
+    snapshot.status = DataStatus::Ok;
+    snapshot.enabled = false;
+    view.generator(snapshot);
+    expect("the badge", badge(), TextId::Off);
+    expect("the Output card", output(), TextId::Off);
+    i18n::select(language);
+    if (ok) std::puts("Generator state: localized badge and Output card, including communication and hardware status");
+    return ok;
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -467,6 +518,7 @@ int main(int argc, char **argv) {
         std::puts("Auto HD/Peak: a clean Single after a noisy RUN shows aHD, graded and not, after a repaint too");
     }
     if (!meterPalettes(view, display, theme)) return 1;
+    if (!generatorStates(view, theme)) return 1;
     auto *report = std::fopen((directory + "/report.tsv").c_str(), "w");
     if (!report) return 2;
     std::fprintf(report, "language\tscreen\tcomponent\toutcome\tcritical\tbox_w\ttext_w\ttext\n");

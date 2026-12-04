@@ -14,10 +14,10 @@ TextId shapeName(generator::Shape shape) { return unsigned(shape) < generator::S
 } // namespace
 void GeneratorScreen::activate(const ApplicationState &) {
     host_.elements().text(ElementId::Details, tr(TextId::GeneratorSetFrequency)); // The frequency block's title, also on a rebuilt view.
-    if (shown_) { update(snapshot_); return; } // The output as it is: never a placeholder OFF while ON.
-    cards(); // Nothing shown yet: "--" and OFF.
+    if (shown_) { update(snapshot_); return; } // Restore the last known output state.
+    cards(); // Initial values are "--" and Off.
     host_.parameters().select(1);
-    host_.status("OFF", StatusTone::Neutral);
+    host_.status(TextId::Off, StatusTone::Neutral);
     host_.elements().text(ElementId::Reading, "--");
     host_.elements().text(ElementId::Unit, "Hz");
     host_.elements().text(ElementId::Measurements, "");
@@ -42,8 +42,9 @@ void GeneratorScreen::status(const generator::Snapshot &snapshot) {
     // The ZT706S module answers asynchronously: SENDING while a frame is on the wire or waits for its
     // acknowledge, NO ACK when none came (the output state is then unknown).
     const bool error = snapshot.status == DataStatus::HardwareError, silent = snapshot.status == DataStatus::Timeout;
-    const TextRef state = error ? TextRef(TextId::GeneratorOutputError) : silent ? TextRef(TextId::GeneratorNoAck)
-                        : snapshot.status == DataStatus::Busy ? TextRef(TextId::GeneratorSending) : TextRef(snapshot.enabled ? "ON" : "OFF");
+    const TextId state = error ? TextId::GeneratorOutputError : silent ? TextId::GeneratorNoAck
+                       : snapshot.status == DataStatus::Busy ? TextId::GeneratorSending
+                       : snapshot.enabled ? TextId::On : TextId::Off;
     host_.status(state, error || silent ? StatusTone::Alert : snapshot.enabled ? StatusTone::Good : StatusTone::Neutral);
 }
 void GeneratorScreen::update(const generator::Snapshot &snapshot) {
@@ -102,6 +103,6 @@ void GeneratorScreen::cards() {
     bar.item(0, TextId::Wave, shape());
     bar.item(1, snapshot_.requested.arbitrary() ? TextId::CounterSampleRate : TextId::Frequency, frequency_);
     bar.item(2, TextId::CardParameters, params_);
-    bar.item(3, TextId::CardOutput, snapshot_.enabled ? "ON" : "OFF");
+    bar.item(3, TextId::CardOutput, snapshot_.enabled ? TextId::On : TextId::Off);
 }
 } // namespace openosc::ui

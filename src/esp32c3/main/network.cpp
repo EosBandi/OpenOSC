@@ -9,8 +9,11 @@
 #include "bootloader_random.h"
 #include "network_identity.hpp"
 #include "wifi_settings.hpp"
+#include "esp_log.h"
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
+#include "sdkconfig.h"
+#include "lwip/netif.h"
 #include "lwip/sockets.h"
 #include "dhcpserver/dhcpserver.h"
 
@@ -44,6 +47,26 @@ void configureClientSocket(int fd) {
     setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, sizeof probes);
     setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &enabled, sizeof enabled);
 }
+#if CONFIG_LWIP_IPV6
+constexpr char Tag[] = "network";
+
+// A disconnect clears the address. Recreate it on each association so mDNS gets IP_EVENT_GOT_IP6.
+void createStationLinkLocal(void *station, esp_event_base_t, int32_t, void *) {
+    const esp_err_t result = esp_netif_tcpip_exec([](void *context) -> esp_err_t {
+        const int index = esp_netif_get_netif_impl_index(static_cast<esp_netif_t *>(context));
+        if (index < 1) return ESP_ERR_INVALID_STATE;
+        auto *interface = netif_get_by_index(uint8_t(index));
+        if (!interface || !netif_is_up(interface)) return ESP_ERR_INVALID_STATE;
+#if LWIP_IPV6_AUTOCONFIG
+        // Keep local services on-link even when the router advertises an IPv6 prefix.
+        netif_set_ip6_autoconfig_enabled(interface, 0);
+#endif
+        netif_create_ip6_linklocal_address(interface, 1);
+        return ESP_OK;
+    }, station);
+    if (result != ESP_OK) ESP_LOGW(Tag, "IPv6 link-local setup failed: %s", esp_err_to_name(result));
+}
+#endif
 }
 
 bool Network::initialize() {
@@ -64,6 +87,12 @@ bool Network::initialize() {
     sta_ = esp_netif_create_default_wifi_sta();
     ap_ = esp_netif_create_default_wifi_ap();
     if (!sta_ || !ap_) return false;
+#if CONFIG_LWIP_IPV6
+    // The default STA_CONNECTED handler brings the netif up. Register after it for the same event.
+    const esp_err_t ipv6Handler =
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_CONNECTED, createStationLinkLocal, sta_);
+    if (ipv6Handler != ESP_OK) ESP_LOGW(Tag, "IPv6 link-local handler unavailable: %s", esp_err_to_name(ipv6Handler));
+#endif
     wifi_init_config_t defaults = WIFI_INIT_CONFIG_DEFAULT();
     return esp_wifi_init(&defaults) == ESP_OK &&
         esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK &&

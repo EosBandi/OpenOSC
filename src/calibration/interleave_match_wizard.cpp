@@ -80,9 +80,9 @@ void InterleaveMatchWizard::begin(uint32_t clockHz, const scope::FrameMetadata &
     rate_ = metadata.samplesPerSecond;
     channel_ = metadata.channels[0];
 }
-bool InterleaveMatchWizard::sameSetup(uint32_t clockHz, const scope::FrameMetadata &m) const {
+bool InterleaveMatchWizard::sameSetup(const scope::FrameMetadata &m) const {
     const auto &c = m.channels[0];
-    return clockHz == clockHz_ && m.layout == scope::Layout::InterleavedCh1 && !m.rolling &&
+    return m.layout == scope::Layout::InterleavedCh1 && !m.rolling &&
            m.samples >= Points && m.samplesPerSecond.numerator == rate_.numerator &&
            m.samplesPerSecond.denominator == rate_.denominator && c.calibrated &&
            c.calibrationCrc == channel_.calibrationCrc && c.voltsPerCode == channel_.voltsPerCode &&
@@ -121,7 +121,7 @@ void InterleaveMatchWizard::refuseImpure(float even, float odd) {
 void InterleaveMatchWizard::take(const scope::FrameView &frame) {
     if (step_ != Step::Measuring || !frame.valid()) return;
     const auto &metadata = frame.metadata();
-    if (!sameSetup(clockHz_, metadata) || !fresh(metadata)) return;
+    if (!sameSetup(metadata) || !fresh(metadata)) return;
     analysed_ = true;
     lastSequence_ = metadata.sequence;
     lastUs_ = metadata.timestampUs;

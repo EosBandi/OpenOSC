@@ -13,7 +13,7 @@ public:
     static constexpr unsigned PurityFrames = 5;
 
     void begin(uint32_t clockHz, const scope::FrameMetadata &metadata);
-    bool sameSetup(uint32_t clockHz, const scope::FrameMetadata &metadata) const;
+    bool sameSetup(const scope::FrameMetadata &metadata) const;
     // Driver: after Measure tone, once settled(), pass the newest scope frame to take() while fresh()
     // and call noFrame() once expired(). The frames come from the running acquisition; the wizard
     // never restarts it. An impure frame keeps the tone measuring until PurityFrames frames were

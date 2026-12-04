@@ -287,8 +287,11 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     bool interleaveCalibrated() const;
     const float *interleaveOffsetAtClock() const; // The ZT703S offset measured at the clock that runs, or null.
 #if OPENOSC_BOARD == 703
+    // Outside a session each call reads the timer clock once. During one (interleaveMatchCalibrating)
+    // it reads none: the clock captured at the start serves until a retime makes it InvalidArgument.
+    // Reading RCC (SRD) while the DMA reads the ADC bus delays those reads (ISSUE33).
     DataStatus interleaveMatchReady() const;
-    void interleaveMatchCalibrating(bool on) { matchCalibrating_ = on; }
+    void interleaveMatchCalibrating(bool on);
     DataStatus saveInterleaveMatch(uint32_t coreHz, const Rational &rate, const scope::ChannelMetadata &channel,
                                    const scope::InterleaveMatch &filter);
 #endif
@@ -419,6 +422,9 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     // the frequency tracking for the range correction and gain (the HIGH ADC's correction:
     // interleaveOffset, public above).
     bool interleaving(const ScopeRequest &request) const;
+    // The same policy and offset for a timer clock the caller has already read.
+    uint32_t interleaveBlockers(const ScopeRequest &request, uint32_t timerHz) const;
+    const float *interleaveOffsetAtClock(uint32_t timerHz) const;
     scope::FrontendSettings appliedFrontend(const ScopeRequest &request) const;
     scope::TriggerSettings triggerForFrame(const scope::FrameMetadata &metadata) const;
     void observeInterleave(const scope::FrameView &frame);
@@ -476,7 +482,8 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     calibration::InterleaveFile interleaveFile_;
 #if OPENOSC_BOARD == 703
     calibration::InterleaveMatchProfiles interleaveMatchProfiles_;
-    bool matchCalibrating_ = false;
+    // The timer clock captured when the session started, zero outside one, and the retime count then.
+    uint32_t matchTimerHz_ = 0, matchClockChanges_ = 0;
     const scope::InterleaveMatch *matchFor(const scope::FrameMetadata &metadata,
                                           const scope::FrontendSettings &frontend, const Rational &rate) const;
 #endif
@@ -536,7 +543,7 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     scope::HeldTrigger heldTrigger_;
     scope::InterleaveTracker interleave_; // ZT706S: CH1's frequency, range correction and gain (InterleaveTracker).
     bool interleaveHeadroom_ = false; // ZT703S: a higher physical range after sustained clipping.
-    scope::InterleaveConditions::Inputs interleaveInputs(const ScopeRequest &request) const;
+    scope::InterleaveConditions::Inputs interleaveInputs(const ScopeRequest &request, uint32_t timerHz) const;
     float recordInterleaveOffset() const;
     // The ZT706S factory interleave and its curves (range correction, display gain); never the ZT703S's.
     static constexpr bool factoryInterleave() { return board::Current::Features.adcInterleave; }

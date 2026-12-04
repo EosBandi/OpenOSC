@@ -164,8 +164,7 @@ void ApplicationController::interleaveMatchKeys(uint32_t keys, uint32_t now) {
 void ApplicationController::serviceInterleaveMatchUi(uint32_t now) {
     if (panel_ != Panel::InterleaveMatch) return;
     if (shutdown_ != Shutdown::None || recoveryPending_) { finishInterleaveMatch(now, Tooltip::Done, nullptr, false); return; }
-    if (data_.interleaveMatchReady() != DataStatus::Ok ||
-        !interleaveMatch_.sameSetup(coreHz(), data_.scopeMetadata())) {
+    if (data_.interleaveMatchReady() != DataStatus::Ok || !interleaveMatch_.sameSetup(data_.scopeMetadata())) {
         finishInterleaveMatch(now, Tooltip::Advisory, tr(TextId::MsgCaptureSettingsChangedStartAgain)); return;
     }
     if (interleaveMatch_.step() != Step::Measuring || !interleaveMatch_.settled(now)) return;

@@ -166,8 +166,8 @@ bool DataAccess::samplePlan(scope::SamplePlan &plan, const scope::CaptureBuffer 
 // What keeps a request from interleaving on this build and clock (InterleaveRule): the ZT706S's
 // factory rule, or the ZT703S's selectable one with the user's choice (in a probe build, the probe's
 // mode in place of it while one is set).
-scope::InterleaveConditions::Inputs DataAccess::interleaveInputs(const ScopeRequest &r) const {
-    return {TimerClock::apb1(), r.timebaseNs, r.frontend.enabled[0], r.frontend.enabled[1], r.rolling(), internalCapture(),
+scope::InterleaveConditions::Inputs DataAccess::interleaveInputs(const ScopeRequest &r, uint32_t timerHz) const {
+    return {timerHz, r.timebaseNs, r.frontend.enabled[0], r.frontend.enabled[1], r.rolling(), internalCapture(),
             generatorLoadsBus()};
 }
 bool DataAccess::interleaveSelected() const {
@@ -176,7 +176,8 @@ bool DataAccess::interleaveSelected() const {
 #endif
     return interleaveMode_ == scope::InterleaveMode::On;
 }
-uint32_t DataAccess::interleaveBlockers(const ScopeRequest &r) const {
+uint32_t DataAccess::interleaveBlockers(const ScopeRequest &r) const { return interleaveBlockers(r, TimerClock::apb1()); }
+uint32_t DataAccess::interleaveBlockers(const ScopeRequest &r, uint32_t timerHz) const {
     // On (or the probe's Interleave), Auto by the board's policy (ZT706S factory, ZT703S MKR), else Off.
     bool probing = false;
 #ifdef OPENOSC_INTERLEAVE_PROBE
@@ -184,7 +185,7 @@ uint32_t DataAccess::interleaveBlockers(const ScopeRequest &r) const {
 #endif
     const auto mode = interleaveSelected() ? scope::InterleaveMode::On
         : !probing && interleaveMode_ == scope::InterleaveMode::Auto ? scope::InterleaveMode::Auto : scope::InterleaveMode::Off;
-    return scope::InterleaveRule::blockers(board::Current::Features, mode, interleaveInputs(r));
+    return scope::InterleaveRule::blockers(board::Current::Features, mode, interleaveInputs(r, timerHz));
 }
 bool DataAccess::interleaving(const ScopeRequest &r) const { return !interleaveBlockers(r); }
 // The choice (Settings > Device > Performance > Interleave CH1) takes effect as any setting
@@ -215,8 +216,9 @@ float DataAccess::recordInterleaveOffset() const {
     const auto *clocked = scopeCalibration_.interleave().at(TimerClock::apb1(), adcDividerAt(TimerClock::apb1()));
     return clocked ? clocked->offset : 0.f;
 }
-const float *DataAccess::interleaveOffsetAtClock() const {
-    const auto *clocked = scopeCalibration_.interleave().at(TimerClock::apb1(), adcDividerAt(TimerClock::apb1()));
+const float *DataAccess::interleaveOffsetAtClock() const { return interleaveOffsetAtClock(TimerClock::apb1()); }
+const float *DataAccess::interleaveOffsetAtClock(uint32_t timerHz) const {
+    const auto *clocked = scopeCalibration_.interleave().at(timerHz, adcDividerAt(timerHz));
     return clocked ? &clocked->offset : nullptr;
 }
 bool DataAccess::interleaveCalibrated() const {
@@ -315,7 +317,7 @@ void DataAccess::observeInterleave(const scope::FrameView &frame) {
         if (interleaveHeadroom_ || !m.channels[0].calibrated || request_.frontend.range[0] >= 10)
             return;
 #if OPENOSC_BOARD == 703
-        if (matchCalibrating_) return; // Keep the physical range fixed across calibration tones.
+        if (matchTimerHz_) return; // Keep the physical range fixed across calibration tones.
 #endif
 #ifdef OPENOSC_INTERLEAVE_PROBE
         if (probe_.active()) return;

@@ -9,14 +9,16 @@
 
 namespace openosc::scpi {
 bool Engine::feed(uint8_t byte, uint32_t now) {
-    if (!parser_.feed(byte)) return false;
+    inputHeld_ = !parser_.feed(byte);
+    if (inputHeld_) return false;
     inputAt_ = now; inputPending_ = parser_.inBlock() || byte != '\n'; return true; // An LF inside a block is data.
 }
 bool Engine::endMessage(uint32_t now) {
-    if (!parser_.endMessage()) return false;
+    inputHeld_ = !parser_.endMessage();
+    if (inputHeld_) return false;
     inputAt_ = now; inputPending_ = false; return true;
 }
-void Engine::abortInput() { parser_.reset(); dropBlock(); inputPending_ = false; }
+void Engine::abortInput() { parser_.reset(); dropBlock(); inputPending_ = inputHeld_ = false; }
 void Engine::endDecode() {
     if (decodeTicket_) backend_.decodeEnd(decodeTicket_);
     decodeTicket_ = decodeTotal_ = decodeSent_ = 0;
@@ -60,9 +62,9 @@ void Engine::discardOutput() {
 }
 void Engine::reset() {
     ++generation_;
-    endMeasure(); parser_.reset(); dropBlock(); errors_.clear(); backend_.endSession(); endDecode(); endScreen(); endFile(); endWave();
+    endMeasure(); abortInput(); errors_.clear(); backend_.endSession(); endDecode(); endScreen(); endFile(); endWave();
     responseSize_ = responseAt_ = binaryBytes_ = binarySent_ = padding_ = screenAt_ = arbitraryAt_ = arbitraryBytes_ = 0;
-    binary_ = suffix_ = waitingOperation_ = waitingReading_ = inputPending_ = false;
+    binary_ = suffix_ = waitingOperation_ = waitingReading_ = false;
     waitingWaveform_ = waitingGenerator_ = screenBinary_ = arbitraryBinary_ = false;
     completion_ = Completion::None;
     waveStart_ = 1; waveStop_ = 0; wavePoints_ = 0; wavePeak_ = false; waveChannel_ = preambleChannels_ = 0; ese_ = sre_ = 0;
@@ -178,9 +180,11 @@ void Engine::poll(uint32_t now) {
     const uint32_t faults = backend_.generator().faults;
     if (generatorFaultsKnown_ && faults != generatorFaults_) errors_.push(-240);
     generatorFaults_ = faults; generatorFaultsKnown_ = true;
+    // The transport retries refused input when dispatch makes room in the queue.
+    if (inputHeld_ && parser_.holding()) inputAt_ = now;
     if (inputPending_ && int32_t(now - inputAt_) >= 3000) { // A block cut short (or after #0) too: its stage goes.
         errors_.push(parser_.inBlock() ? -161 : -102);
-        parser_.reset(); dropBlock(); inputPending_ = false;
+        abortInput();
     }
     fillStage(); // The next file bytes, here in the foreground.
     fillWave();  // And the next peak pairs.

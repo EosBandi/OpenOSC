@@ -33,6 +33,7 @@ function bool(value, name) {
 }
 const scpiNumber = (n) => (n === 0 ? '0' : Number(n.toPrecision(6)).toExponential().toUpperCase());
 const num = (text) => (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text) ? Number(text) : null);
+const MaxFrameTimeoutSeconds = 260; // The instrument can wait up to 251 s for a fresh record.
 
 const ChannelSchema = { type: 'integer', enum: [1, 2], description: 'Scope input' };
 
@@ -169,11 +170,11 @@ export const Operations = [
     schema: {
       points: { type: 'integer', minimum: 100, maximum: 20000, description: 'Maximum points per channel (default 2000)' },
       mode: { type: 'string', enum: ['stride', 'peak'], description: 'stride: every Nth sample; peak: min/max per bucket' },
-      timeout_s: { type: 'number', minimum: 2, maximum: 210, description: 'Time to wait for the frame (default 30)' },
+      timeout_s: { type: 'number', minimum: 2, maximum: MaxFrameTimeoutSeconds, description: 'Time to wait for the frame (default 30)' },
     },
     keys: ['points', 'mode', 'timeout_s'],
     parse: (p) => ({ points: integer(p.points, 'points', 100, 20000, 2000), mode: choice(p.mode, 'mode', ['stride', 'peak'], 'stride'),
-      timeoutMs: number(p.timeout_s, 'timeout_s', 2, 210, 30) * 1000 }),
+      timeoutMs: number(p.timeout_s, 'timeout_s', 2, MaxFrameTimeoutSeconds, 30) * 1000 }),
     maxBytes: 2 * 2 * 20000 + 1024,
     async run(io, p) {
       await io.command(`WAV:POIN:MODE ${p.mode === 'peak' ? 'PEAK' : 'STR'}`);

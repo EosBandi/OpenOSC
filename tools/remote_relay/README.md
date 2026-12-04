@@ -139,7 +139,7 @@ Errors come back as `{"error": {"code", "message"}}`. For example, `409 device_b
 | `measurements` | read | `channel` 1–2, `basis` `screen` or `record` | `WAV:SOUR`, `WAV:SNAP`, `WAV:MEAS?` |
 | `dmm_reading` | read | | `DMM:FUNC?`, `DMM:READ?` |
 | `waveform` | read | `buckets` 100–1024 | `WAV:VIEW?` |
-| `waveform_frame` | read | `points` 100–20000, `mode` `stride` or `peak`, `timeout_s` 2–210 | `WAV:POIN:MODE`, `WAV:POIN`, `WAV:FRAM?` |
+| `waveform_frame` | read | `points` 100–20000, `mode` `stride` or `peak`, `timeout_s` 2–260 | `WAV:POIN:MODE`, `WAV:POIN`, `WAV:FRAM?` |
 | `screenshot` | read | | `DISP:DATA?` |
 | `acquisition` | control | `action`: `run`, `stop`, `single`, `force_trigger`, `autoscale` | `RUN`, `STOP`, `SING`, `TFOR`, `AUT` |
 | `set_timebase` | control | `seconds_per_div` | `TIM:SCAL` |

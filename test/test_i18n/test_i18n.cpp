@@ -13,8 +13,8 @@ void tearDown() { i18n::select(i18n::English); }
 
 void test_languages_are_registered_in_their_own_names() {
     // locales/languages.json ships exactly these languages, in this menu order.
-    const char *const codes[] = {"en", "zh-CN", "ru", "es", "uk", "fr"};
-    const char *const names[] = {"English", "简体中文", "Русский", "Español", "Українська", "Français"};
+    const char *const codes[] = {"en", "de", "zh-CN", "ru", "es", "uk", "fr"};
+    const char *const names[] = {"English", "Deutsch", "简体中文", "Русский", "Español", "Українська", "Français"};
     constexpr unsigned expected = sizeof codes / sizeof *codes;
     TEST_ASSERT_EQUAL_UINT(expected, i18n::GeneratedLanguageCount);
     TEST_ASSERT_EQUAL_UINT(i18n::LanguageCount, i18n::languageCount());
@@ -62,6 +62,9 @@ void test_language_switching_changes_texts_and_revision() {
     TEST_ASSERT_TRUE(i18n::select(i18n::find("fr")));
     TEST_ASSERT_EQUAL_STRING("Retour", tr(TextId::Back));
     TEST_ASSERT_EQUAL_UINT32(before + 5, i18n::revision());
+    TEST_ASSERT_TRUE(i18n::select(i18n::find("de")));
+    TEST_ASSERT_EQUAL_STRING("Zurück", tr(TextId::Back));
+    TEST_ASSERT_EQUAL_UINT32(before + 6, i18n::revision());
 }
 
 void test_every_text_of_every_language_is_valid_utf8_and_not_empty() {

@@ -186,7 +186,7 @@ private:
     void waitFrame(const char *query, bool fresh = false); // On expiry send NAN and queue -230.
     uint32_t generatorDeadline_ = 0;
     uint32_t readingSequence_ = 0, deadline_ = 0, now_ = 0, inputAt_ = 0, frameAt_ = 0, outputAt_ = 0;
-    bool inputPending_ = false;
+    bool inputPending_ = false, inputHeld_ = false;
     // DECode:DATA?: only the export's ticket and the block's progress (the stream itself is the
     // decoder's, in its workspace): measured first (waitingDecode_), then sent as a definite block.
     uint32_t decodeTicket_ = 0, decodeTotal_ = 0, decodeSent_ = 0;

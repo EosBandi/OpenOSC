@@ -34,7 +34,7 @@ public:
     bool endMessage();
     // Inside a block (its count, data or what follows it): an LF there is not the end of the input.
     bool inBlock() const { return block_ != Block::None; }
-    // True while the queue is full, or a block's last length digit waits for the commands before it.
+    // Whether queued commands can prevent a terminator or the last block length digit from entering.
     bool holding() const { return count_ == 4 || (block_ == Block::Length && seen_ + 1 == digits_ && count_); }
     // An indefinite (#0) or malformed length: everything up to the end of the message is dropped, as
     // its extent is unknown (no binary data is ever taken as commands).

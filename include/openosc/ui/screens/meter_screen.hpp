@@ -44,6 +44,7 @@ public:
     const BlockSpan &analogSpan(AnalogBlock block) const { return analogSpans_[unsigned(block)]; }
 
     const MeterLook &look() const { return look_; } // What is applied (tests).
+    unsigned paletteScheme() const { return palette_; }
     const lv_area_t &readingBox() const { return readingBox_; } // The reading row's box (tests).
 
 private:

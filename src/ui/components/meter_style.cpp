@@ -15,9 +15,9 @@ const char *MeterStyles::paletteName(unsigned scheme) {
 }
 MeterPalette MeterStyles::palette(unsigned scheme, const Theme &theme) {
     switch (scheme) {
-    case Amber: return {0x0c0905, 0xffb238, 0xa0702c, 0xffd27a, 0x3a2a12, 0xff7a3d, 0xff5a4f};
-    case Paper: return {0xe9e3d3, 0x1c1c1a, 0x645d50, 0x1f4e8c, 0xb5ab95, 0xc0262d, 0xc0262d};
-    default: return {theme.background, theme.foreground, theme.muted, theme.accent, theme.grid, 0xf87171, 0xf87171};
+    case Amber: return {0x0c0905, 0xffb238, 0xa0702c, 0xffd27a, 0x3a2a12, 0xff7a3d, 0xff5a4f, 0x1f1405};
+    case Paper: return {0xe9e3d3, 0x1c1c1a, 0x645d50, 0x1f4e8c, 0xb5ab95, 0xc0262d, 0xc0262d, 0xd8d0be};
+    default: return {theme.background, theme.foreground, theme.muted, theme.accent, theme.grid, 0xf87171, 0xf87171, theme.panel};
     }
 }
 bool MeterLook::operator==(const MeterLook &b) const {
@@ -42,13 +42,14 @@ MeterLook MeterStyles::look(unsigned scheme, unsigned face, const MeterAppearanc
     look.face = face < Faces ? face : unsigned(Ibm);
     // What each element was drawn in before overrides existed (the summary's texts inherit ink).
     using R = MeterRole;
+    const auto highlight = colorsShell(scheme) ? p.accent : parameters;
     const uint32_t base[MeterAppearance::Roles] = {
         p.background, p.ink, p.accent, p.accent,     // Background, Reading, Unit, Function
         p.ink, p.ink, p.ink, p.needle,               // Arc, Ticks, ScaleNumbers, Needle
         p.muted, p.ink, p.ink, p.ink,                // StatNames, Minimum, Maximum, Average
         p.ink, p.ink, p.accent, p.muted, p.accent,   // Range, Secondary, Mode, Details, Bar
-        parameters, theme.muted, theme.foreground,   // CardActive, CardInactive, CardText
-        parameters};                                 // CardSelection
+        highlight, p.muted, p.ink,                  // CardActive, CardInactive, CardText
+        highlight};                                 // CardSelection
     for (unsigned i = 0; i < MeterAppearance::Roles; ++i) {
         look.colors[i] = appearance.roles[i].colorValue().resolve(base[i]);
     }

@@ -135,11 +135,14 @@ void ParameterBar::resized(lv_event_t *event) {
     static_cast<ParameterBar *>(lv_event_get_user_data(event))->arrange();
 }
 void ParameterBar::palette(const Theme &theme, const ElementStyle &style) {
-    background_ = theme.panel;
-    border_ = theme.grid;
+    palette(theme, style, {theme.panel, theme.grid, theme.muted});
+}
+void ParameterBar::palette(const Theme &theme, const ElementStyle &style, Surface surface) {
+    background_ = surface.panel;
+    border_ = surface.grid;
     foreground_ = theme.foreground;
     highlight_ = style.color;
-    muted_ = theme.muted;
+    muted_ = surface.muted;
     channels_[0] = theme.channel1; channels_[1] = theme.channel2;
     neutral_ = theme.foreground;
     math_ = theme.math;

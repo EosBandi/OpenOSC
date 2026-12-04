@@ -75,10 +75,8 @@ public:
     void scopeAppearance(const ScopeAppearance &appearance);
     const ScopeAppearance &scopeAppearance() const { return scopeAppearance_; }
     void multimeter(const dmm::Result &result, bool held, DataStatus status,
-                    const dmm::Statistics *statistics = nullptr) { meter_.update(result, held, status, {statistics}); }
-    void multimeter(const dmm::Result &result, bool held, DataStatus status, const ui::MeterContext &context) {
-        meter_.update(result, held, status, context);
-    }
+                    const dmm::Statistics *statistics = nullptr) { multimeter(result, held, status, ui::MeterContext{statistics}); }
+    void multimeter(const dmm::Result &result, bool held, DataStatus status, const ui::MeterContext &context);
     void generator(const generator::Snapshot &snapshot) { generator_.update(snapshot); }
     void multimeterStatus(const dmm::Result &result, bool held, DataStatus status, bool relative = false, const char *hold = nullptr) {
         meter_.status(result, held, status, relative, hold);
@@ -187,6 +185,7 @@ private:
     // popups and status shell too), the base theme on the DMM and the generator.
     const Theme &shown() const { return mode_ == MeasurementMode::Oscilloscope ? scopeTheme_ : *theme_; }
     void paintShell(); // The status shell, menu frame and toast in shown()'s colours.
+    void paintStatusIndicators();
     ui::ScreenHost host_;
     ui::BatteryIndicator battery_;
     ui::ImageBrowserView imageBrowser_;

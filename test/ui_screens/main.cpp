@@ -18,6 +18,7 @@
 #include "openosc/ui/editors/meter_properties.hpp"
 #include "openosc/ui/editors/meter_voltage_warning_properties.hpp"
 #include "openosc/ui/editors/trigger_editor.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -182,6 +183,185 @@ bool trendOverloads() {
         history.span(dmm::History::DefaultSpan - 1) && check(true) &&
         history.span(dmm::History::DefaultSpan + 1) && check(false);
 }
+// The DMM's Base colors on the shell (GitHub #342): the top bar (its background as styled and as
+// drawn, the FPS counter) and the F1-F4 cards on show.
+uint32_t rgb(lv_color_t c) { return lv_color_to_int(c) & 0xffffff; }
+double luminance(uint32_t c) {
+    const auto channel = [](uint32_t v) { const double s = v / 255.0; return s <= .03928 ? s / 12.92 : std::pow((s + .055) / 1.055, 2.4); };
+    return .2126 * channel(c >> 16 & 0xff) + .7152 * channel(c >> 8 & 0xff) + .0722 * channel(c & 0xff);
+}
+double contrast(uint32_t a, uint32_t b) {
+    const double x = luminance(a), y = luminance(b);
+    return (std::max(x, y) + .05) / (std::min(x, y) + .05);
+}
+lv_obj_t *findLabel(lv_obj_t *object, const char *text) {
+    if (lv_obj_check_type(object, &lv_label_class) && !std::strcmp(lv_label_get_text(object), text)) return object;
+    for (unsigned i = 0; i < lv_obj_get_child_count(object); ++i)
+        if (auto *found = findLabel(lv_obj_get_child(object, int32_t(i)), text)) return found;
+    return nullptr;
+}
+constexpr const char *Counter = "12 fps";
+struct ShellLook {
+    struct Card { bool shown; uint32_t fill, title, value; };
+    uint32_t top = 0, counter = 0; // The counter: 0 while hidden.
+    uint16_t drawn = 0;            // The bar's row 0 left of the counter: nothing else is drawn there.
+    unsigned selected = 0;
+    Card cards[ui::ParameterBar::Count]{};
+    bool operator==(const ShellLook &o) const {
+        if (top != o.top || drawn != o.drawn || counter != o.counter || selected != o.selected) return false;
+        for (unsigned i = 0; i < ui::ParameterBar::Count; ++i) {
+            const auto &a = cards[i], &b = o.cards[i];
+            if (a.shown != b.shown || (a.shown && (a.fill != b.fill || a.title != b.title || a.value != b.value))) return false;
+        }
+        return true;
+    }
+    void print(const char *name) const {
+        std::printf("  %s: top %06lx drawn %04x counter %06lx selected %u cards", name, (unsigned long)top, drawn, (unsigned long)counter, selected);
+        for (const auto &c : cards)
+            if (c.shown) std::printf(" [%06lx t%06lx v%06lx]", (unsigned long)c.fill, (unsigned long)c.title, (unsigned long)c.value);
+            else std::printf(" [-]");
+        std::puts("");
+    }
+};
+ShellLook shellLook(ApplicationView &view, lv_display_t *display) {
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(display);
+    ShellLook look;
+    look.top = rgb(lv_obj_get_style_bg_color(lv_obj_get_parent(view.element(ElementId::Status)), LV_PART_MAIN));
+    look.drawn = front[ui::StatusBarLayout::Fps.x - 4];
+    auto *counter = findLabel(lv_screen_active(), Counter);
+    look.counter = counter && visible(counter) ? rgb(lv_obj_get_style_text_color(counter, LV_PART_MAIN)) : 0;
+    const auto &keys = view.softKeys();
+    look.selected = keys.selected();
+    for (unsigned i = 0; i < ui::ParameterBar::Count; ++i)
+        look.cards[i] = {visible(keys.card(i)), keys.fill(i), rgb(lv_obj_get_style_text_color(keys.title(i), LV_PART_MAIN)),
+                         rgb(lv_obj_get_style_text_color(keys.value(i), LV_PART_MAIN))};
+    return look;
+}
+// Dark keeps the theme's shell. Amber and Paper colour the top bar and the cards, readable; a menu
+// over the DMM keeps its own surface over that shell; the Scope and the generator show nothing of
+// the palette, and the DMM shows it again on return. Card roles the user set stay theirs, and a
+// Background override recolours the body only. Leaves the view as the screens after it expect:
+// Dark, no overrides, the counter hidden, no generator output shown (GeneratorScreen keeps one).
+bool meterPalettes(ApplicationView &view, lv_display_t *display, const Theme &theme) {
+    using Styles = ui::MeterStyles;
+    dmm::Result result;
+    result.kind = dmm::Kind::Dc; result.range = dmm::RangeMode::Auto;
+    result.primary = {-12.345, Quantity::Voltage, DataStatus::Ok};
+    std::strcpy(result.mainText, "-12.345"); result.rawMagnitude = 12345; result.decimals = 3; std::strcpy(result.unit, "V");
+    const ui::MeterProperties properties(result);
+    unsigned palette = Styles::Dark;
+    const MeterAppearance *appearance = nullptr;
+    const auto reading = [&] {
+        ui::MeterContext context;
+        context.palette = palette;
+        context.appearance = appearance;
+        view.multimeter(result, false, DataStatus::Ok, context);
+        view.multimeterStatus(result, false, DataStatus::Ok);
+        return shellLook(view, display);
+    };
+    const auto open = [&](MeasurementMode mode) {
+        ApplicationState state;
+        state.mode = mode;
+        view.measurement(state);
+        return mode == MeasurementMode::Multimeter ? reading() : shellLook(view, display);
+    };
+    const auto menu = [&] {
+        view.properties(properties, 0);
+        return rgb(lv_obj_get_style_bg_color(view.menu(), LV_PART_MAIN));
+    };
+    bool ok = true;
+    const auto fail = [&](const char *what, const ShellLook &look, const ShellLook *expected = nullptr) {
+        std::printf("DMM Base colors on the shell FAILED: %s (palette %s)\n", what, Styles::paletteName(palette));
+        look.print("shown");
+        if (expected) expected->print("expected");
+        ok = false;
+    };
+    const auto same = [&](const char *what, const ShellLook &look, const ShellLook &expected) {
+        if (!(look == expected)) fail(what, look, &expected);
+    };
+    const uint32_t highlight = theme.elements[unsigned(MeasurementMode::Multimeter)][unsigned(ElementId::Parameters)].color;
+    const auto drawn = [](uint32_t color) { return lv_color_to_u16(lv_color_hex(color)); };
+
+    view.build(theme);
+    view.counter(true, Counter);
+    const auto dark = open(MeasurementMode::Multimeter);
+    if (dark.top != theme.background || dark.drawn != drawn(theme.background) || dark.counter != theme.muted) fail("Dark top bar", dark);
+    for (unsigned i = 0; i < ui::ParameterBar::Count; ++i) {
+        const uint32_t fill = dark.cards[i].fill;
+        if (dark.cards[i].shown && (i == dark.selected ? fill != highlight : fill != theme.panel && fill != theme.grid)) {
+            fail("Dark cards", dark); break;
+        }
+    }
+    const uint32_t surface = menu(); // The menu's own surface over the Dark DMM.
+
+    for (const unsigned scheme : {unsigned(Styles::Amber), unsigned(Styles::Paper)}) {
+        palette = scheme; appearance = nullptr;
+        const auto shown = open(MeasurementMode::Multimeter);
+        const auto look = view.meterLook();
+        const auto &p = look.palette;
+        if (shown.top != p.background || shown.drawn != drawn(p.background)) fail("the top bar is not in the palette's background", shown);
+        if (!shown.counter || contrast(shown.counter, shown.top) < 3)
+            fail("the top bar's counter is missing or not readable on it", shown);
+        if (look.color(MeterRole::CardSelection) == highlight) fail("the card selection kept the theme's highlight", shown);
+        if (shown.cards[shown.selected].fill != look.color(MeterRole::CardSelection)) fail("the selected card is not in Card selection", shown);
+        for (const auto &card : shown.cards) {
+            if (!card.shown) continue;
+            if (card.fill == theme.panel || card.fill == theme.grid) { fail("a card kept the theme's fill", shown); break; }
+            if (contrast(card.title, card.fill) < 3 || contrast(card.value, card.fill) < 3) { fail("a card's text is not readable", shown); break; }
+        }
+        // A menu: its own surface; the top bar and the cards stay the DMM's, under it and after it.
+        if (menu() != surface) fail("the menu's surface follows the palette", shellLook(view, display));
+        same("the shell under a menu", shellLook(view, display), shown);
+        same("the DMM after a menu", open(MeasurementMode::Multimeter), shown);
+        // The Scope and the generator: the theme's bar, no palette colour on a card; the DMM again: the palette.
+        const uint32_t own[] = {p.background, p.panel, p.line, p.ink, p.muted, p.accent};
+        const auto palettes = [&](uint32_t c) { return std::find(std::begin(own), std::end(own), c) != std::end(own); };
+        for (const auto mode : {MeasurementMode::Oscilloscope, MeasurementMode::Generator}) {
+            const auto other = open(mode);
+            bool foreign = other.top != theme.background || other.drawn != drawn(theme.background) || other.counter != theme.muted;
+            for (const auto &card : other.cards) foreign |= card.shown && (palettes(card.fill) || palettes(card.title) || palettes(card.value));
+            if (foreign) fail(mode == MeasurementMode::Oscilloscope ? "the Scope after the DMM" : "the generator after the DMM", other);
+            same("the DMM on return", open(MeasurementMode::Multimeter), shown);
+        }
+
+        // The user's card roles stay theirs; Background recolours the body, never the top bar.
+        MeterAppearance custom;
+        const uint32_t selection = 0xd03050, text = scheme == Styles::Paper ? 0x101010 : 0xf0f0f0;
+        const uint32_t active = 0x30a0d0, inactive = 0x708090, body = 0x405060;
+        const auto set = [&](MeterRole role, uint32_t c) {
+            custom[role].setColor(ColorValue{ColorValue::Custom, uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c)});
+        };
+        set(MeterRole::CardSelection, selection); set(MeterRole::CardText, text);
+        set(MeterRole::CardActive, active); set(MeterRole::CardInactive, inactive); set(MeterRole::Background, body);
+        appearance = &custom;
+        const auto overridden = reading();
+        const auto &mine = view.meterLook();
+        if (mine.color(MeterRole::CardSelection) != selection || mine.color(MeterRole::CardText) != text ||
+            mine.color(MeterRole::CardActive) != active || mine.color(MeterRole::CardInactive) != inactive ||
+            mine.color(MeterRole::Background) != body)
+            fail("a role the user set gave way to the palette", overridden);
+        if (overridden.top != shown.top || overridden.drawn != shown.drawn || overridden.counter != shown.counter)
+            fail("overrides moved the top bar", overridden, &shown);
+        if (overridden.cards[overridden.selected].fill != selection) fail("the selected card is not in the user's Card selection", overridden);
+        for (unsigned i = 0; i < ui::ParameterBar::Count; ++i) { // Card text where the cards keep it readable.
+            const auto &card = overridden.cards[i];
+            if (card.shown && i != overridden.selected && card.value != ui::ParameterBar::readable(text, card.fill)) {
+                fail("a card's text is not in the user's Card text", overridden); break;
+            }
+        }
+        // Dark: the theme's top bar, the user's selection kept; without the overrides, Dark exactly.
+        palette = Styles::Dark;
+        const auto back = reading();
+        if (back.top != dark.top || back.drawn != dark.drawn || back.counter != dark.counter) fail("Dark after the palette", back, &dark);
+        if (back.cards[back.selected].fill != selection) fail("Dark lost the user's Card selection", back);
+        appearance = nullptr;
+        same("Dark after the overrides", reading(), dark);
+    }
+    view.counter(false, "");
+    if (ok) std::puts("DMM Base colors: Amber and Paper colour the top bar and cards; Dark, overrides, menus, Scope and GEN keep theirs");
+    return ok;
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -286,6 +466,7 @@ int main(int argc, char **argv) {
         }
         std::puts("Auto HD/Peak: a clean Single after a noisy RUN shows aHD, graded and not, after a repaint too");
     }
+    if (!meterPalettes(view, display, theme)) return 1;
     auto *report = std::fopen((directory + "/report.tsv").c_str(), "w");
     if (!report) return 2;
     std::fprintf(report, "language\tscreen\tcomponent\toutcome\tcritical\tbox_w\ttext_w\ttext\n");

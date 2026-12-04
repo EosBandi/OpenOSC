@@ -77,6 +77,7 @@ public:
     MeterCards &meterCards() { return meterCards_; }
     AnalogDial &dial() { return dial_; }
     lv_obj_t *meterPanel() const { return meterPanel_; } // The DMM body's background, behind every element.
+    void chromeBackground(uint32_t color);
     bool overlayActive() const { return overlay_; }
     // The protocol decoder's view on the Scope (plan §4.1, §4.2): Split and Decoder only take the
     // decoder's own layout for as long as they show (scopeOrder_ is never changed: it returns as it

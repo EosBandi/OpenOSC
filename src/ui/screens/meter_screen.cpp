@@ -44,8 +44,7 @@ void MeterScreen::activate(const ApplicationState &) {
     host_.meterSummary().update({}, nullptr, look_.color(MeterRole::Mode));
     feed({}, DataStatus::NoData, nullptr);
 }
-// The DMM body's look over the theme's: the panel, the element texts and fonts, the components and
-// the cards' selection (ScreenHost sets the theme's again on every mode change).
+// The DMM's reading, components and cards follow the selected palette and appearance overrides.
 void MeterScreen::style(unsigned face, unsigned palette, const MeterAppearance &appearance) {
     if (styled_ && face == face_ && palette == palette_ && appearance == appearance_) return;
     face_ = face; palette_ = palette; appearance_ = appearance; styled_ = true;
@@ -70,7 +69,8 @@ void MeterScreen::style(unsigned face, unsigned palette, const MeterAppearance &
     host_.meterTrend().palette(look_);
     host_.dial().palette(look_);
     parameters.color = look_.color(MeterRole::CardSelection);
-    host_.parameters().palette(theme, parameters);
+    const auto &colors = look_.palette;
+    host_.parameters().palette(theme, parameters, {colors.panel, colors.line, colors.muted});
     // An explicit Card text colours the selected card's text too (Card frame: only its frame);
     // Default keeps the theme's behaviour: the selected text in the frame's colour.
     host_.parameters().text(look_.text(MeterRole::CardText, parameters.font), look_.color(MeterRole::CardText),

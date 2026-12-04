@@ -32,6 +32,8 @@ public:
     static float contrast(uint32_t a, uint32_t b);           // WCAG ratio (gamma 2 approximation), 1..21.
     lv_obj_t *create(lv_obj_t *parent);
     void palette(const Theme &theme, const ElementStyle &style);
+    struct Surface { uint32_t panel, grid, muted; };
+    void palette(const Theme &theme, const ElementStyle &style, Surface surface);
     // The cards' text after palette() (the DMM's Card text): its font and colour. `selected`: the
     // selected card's text takes it too (an explicit colour; the frame keeps the highlight); else
     // the selected text stays in the highlight. palette() on the next mode change restores the theme's.

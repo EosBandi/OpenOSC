@@ -5,10 +5,10 @@
 #include <cstdint>
 
 namespace openosc::ui {
-// The DMM's own colours: the body below the parameter cards (the status bar and cards keep the
-// global theme). Dark follows the theme, so the default DMM looks as before.
+// The DMM palette for the reading, status bar and soft-key cards. Dark follows the current theme.
 struct MeterPalette {
     uint32_t background, ink, muted, accent, line, needle, alert;
+    uint32_t panel = 0;
 };
 // The reading's typeface: the largest of its sizes (up to the theme's size) in which the reading
 // fits, then the shared smaller numeric fonts.
@@ -37,6 +37,7 @@ public:
     enum Scheme : uint8_t { Dark, Amber, Paper, Schemes };
     static const char *faceName(unsigned face);     // "IBM", "Mono", "Segment"
     static const char *paletteName(unsigned scheme); // "Dark", "Amber", "Paper"
+    static constexpr bool colorsShell(unsigned scheme) { return scheme == Amber || scheme == Paper; }
     static MeterPalette palette(unsigned scheme, const Theme &theme);
     static ReadingFonts reading(unsigned face, unsigned size);
     // A text font of `family` (TextFont) at `size`: IBM is Elements::font(size); Mono has 12, 14, 24,

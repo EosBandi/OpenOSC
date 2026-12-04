@@ -260,6 +260,11 @@ void ApplicationView::counter(bool visible, const char *text) {
     if (changed) lv_label_set_text(fps_, text);
     placeFps(changed); // Its width changed: placed again.
 }
+void ApplicationView::multimeter(const dmm::Result &result, bool held, DataStatus status, const ui::MeterContext &context) {
+    const auto previous = meter_.paletteScheme();
+    meter_.update(result, held, status, context);
+    if (meter_.paletteScheme() != previous) paintStatusIndicators();
+}
 void ApplicationView::scopeAppearance(const ScopeAppearance &appearance) {
     if (!appearance.valid() || appearance == scopeAppearance_) return;
     scopeAppearance_ = appearance;
@@ -275,14 +280,30 @@ void ApplicationView::paintShell() {
     lv_obj_set_style_bg_color(menu_, lv_color_hex(t.background), 0);
     lv_obj_set_style_border_color(menu_, lv_color_hex(t.grid), 0);
     ui::Elements::overlayPanel(toast_, t);
-    lv_obj_set_style_image_recolor(usbIndicator_, lv_color_hex(t.accent), 0);
-    lv_obj_set_style_image_recolor(generatorIndicator_, lv_color_hex(t.generator), 0);
+    paintStatusIndicators();
     lv_obj_set_style_line_color(edge_, lv_color_hex(t.muted), 0);
-    lv_obj_set_style_text_color(fps_, lv_color_hex(t.muted), 0);
     refreshTriggerColors(channelTagChannel_);
     overview_.palette(t);
     bode_.colors(t);
     paintClock();
+}
+void ApplicationView::paintStatusIndicators() {
+    const auto &theme = shown();
+    uint32_t muted = theme.muted, usb = theme.accent, generator = theme.generator;
+    if (mode_ == MeasurementMode::Multimeter && ui::MeterStyles::colorsShell(meter_.paletteScheme())) {
+        const auto &palette = meter_.look().palette;
+        host_.chromeBackground(palette.background);
+        muted = palette.muted;
+        usb = palette.accent;
+        generator = palette.needle;
+        battery_.colors(palette.muted, palette.accent, palette.alert);
+    } else {
+        if (mode_ == MeasurementMode::Multimeter) host_.chromeBackground(theme.background);
+        battery_.colors();
+    }
+    lv_obj_set_style_image_recolor(usbIndicator_, lv_color_hex(usb), 0);
+    lv_obj_set_style_image_recolor(generatorIndicator_, lv_color_hex(generator), 0);
+    ui::Elements::textColor(fps_, muted);
 }
 // The Scope's theme: the base theme under the appearance's look (ScopeStyles); the host repaints the
 // Scope with it when it shows, nothing is rebuilt.

@@ -93,6 +93,9 @@ in your contribution under the [MIT License](https://opensource.org/license/mit)
 This permits its use in both open-source and proprietary software, subject to the terms of the
 MIT License.
 
+Check the MIT contribution agreement in the pull request description. GitHub requires this check
+before merging into `main`. Editing the description runs the check again.
+
 You retain copyright ownership of your contribution and confirm that you have the necessary
 rights to grant this license. Third-party material must be identified and must not be
 relicensed without the necessary permissions.

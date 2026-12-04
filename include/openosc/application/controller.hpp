@@ -8,6 +8,7 @@
 #include "openosc/application/state.hpp"
 #include "openosc/application/preferences_result.hpp"
 #include "openosc/input/gestures.hpp"
+#include "openosc/input/scope_scale_repeat.hpp"
 #include "openosc/instrument/data_access.hpp"
 #include "openosc/application/measurement_wake.hpp"
 #include "openosc/usb/auto_policy.hpp"
@@ -267,8 +268,8 @@ private:
     bool channelShown(unsigned channel);
     // Moves the scale/position selection off a channel that is not shown; true when it moved.
     bool followShownChannel();
-    void panelKeys(uint32_t keys, uint32_t now, bool fine);
-    void editorKeys(uint32_t keys, uint32_t now, bool fine); // panelKeys: the panels without a deep handler of their own.
+    void panelKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated);
+    void editorKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated); // Panels without a deep handler of their own.
     void setScopeFocus(plot::Focus focus);
     void cycleScopeTrace(plot::Focus focus);
     void openMath();
@@ -308,7 +309,7 @@ private:
     void syncZoomFocus(); // Leaves Zoom & Pan once the view has no Y-T record to zoom.
     void zoomKeys(uint32_t arrows, uint32_t now, bool fine);
     // F1's Up/Down V/div and Left/Right time/div step (in HOLD staged for RUN).
-    void scaleKeys(uint32_t keys, uint32_t now);
+    void scaleKeys(uint32_t keys, uint32_t now, uint32_t repeated);
     // A Scale arrow during Auto Setup cancels it; its step (autoStep_) is applied once, after the
     // restore succeeds (at once, or when serviceAuto completes a deferred one).
     void finishAutoStep(uint32_t now);
@@ -335,10 +336,10 @@ private:
     // loaded one now (playing at once while Arbitrary is on), false when the stage was lost or the
     // start refused (the previous waveform stays).
     bool commitArbitrary(const void *owner, unsigned points, generator::ArbitrarySource source, uint32_t now);
-    void dataKeys(uint32_t keys, uint32_t now, bool fine);
+    void dataKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated);
     void displayData(uint32_t now);
     void plotKeys(uint32_t keys, uint32_t now, bool fine);
-    void scopeKeys(uint32_t keys, uint32_t now, bool fine);
+    void scopeKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated);
     void meterKeys(uint32_t keys, uint32_t now);
     void meterRangePress(uint32_t now); // AUTO/RANGE's qualified press on the DMM screen: the stroke's 20.
     bool meterRangeContext() const;     // The DMM screen takes AUTO/RANGE (no panel, menu, Remote).
@@ -561,6 +562,7 @@ private:
     uint32_t dmmRestarts_ = 0, dmmReselects_ = 0;
     bool powerFired_ = false; // The REL hold (Preferences::holdMs) powered off once this stroke.
     ScopeAutoKey autoKey_;    // AUTO's open stroke on the Scope waveform screen.
+    ScopeScaleRepeat scaleRepeat_;
     void powerOff(uint32_t now);
     // An explicit DMM command (keys, SCPI): accepted, it supersedes the entry's pending restore.
     bool meterCommand(bool accepted) { if (accepted) meterRestore_.cancel(); return accepted; }
@@ -646,7 +648,7 @@ private:
     bool nominalNoticeDue_ = false, scopeShown_ = false;
     void nominalNotice(uint32_t now);
     uint32_t dataAt_ = 0, lastScopeSequence_ = 0, lastMeterSequence_ = 0;
-    uint32_t meterBarAt_ = 0;
+    uint32_t meterBarAt_ = 0, lastMeterGaugeSequence_ = 0;
     unsigned selectedChannel_ = 0;
     bool mathSelected_ = false;
     bool dataRefresh_ = true;

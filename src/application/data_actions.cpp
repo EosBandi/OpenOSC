@@ -309,16 +309,16 @@ bool ApplicationController::applyGenerator(const generator::Settings &settings, 
 
 // The panels whose handlers are functions of their own (with the deepest calls under onKeys) take
 // their keys here; the others go to editorKeys, whose inlined handlers share one frame of their own.
-[[gnu::noinline]] void ApplicationController::panelKeys(uint32_t keys, uint32_t now, bool fine) {
+[[gnu::noinline]] void ApplicationController::panelKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated) {
     switch (panel_) {
     case Panel::Trigger: triggerKeys(keys, now, fine); break;
     case Panel::Analyze: analyzeKeys(keys, now); break;
     case Panel::Decoder: decoderPanelKeys(keys, now); break;
     case Panel::Bode: bodeKeys(KeyEvents{}, keys, now); break; // onKeys hands it on first (MODE included).
-    default: editorKeys(keys, now, fine); break;
+    default: editorKeys(keys, now, fine, repeated); break;
     }
 }
-[[gnu::noinline]] void ApplicationController::editorKeys(uint32_t keys, uint32_t now, bool fine) {
+[[gnu::noinline]] void ApplicationController::editorKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated) {
     switch (panel_) {
 #if defined(__arm__)
     case Panel::Companion: companionKeys(keys, now); break;
@@ -340,14 +340,14 @@ bool ApplicationController::applyGenerator(const generator::Settings &settings, 
     case Panel::Measurements: measurementKeys(keys, now); break;
     case Panel::Generator: generatorEditorKeys(keys, now); break;
     case Panel::AwgFiles: awgFileKeys(keys, now); break;
-    default: dataKeys(keys, now, fine); break;
+    default: dataKeys(keys, now, fine, repeated); break;
     }
 }
-void ApplicationController::dataKeys(uint32_t keys, uint32_t now, bool fine) {
+void ApplicationController::dataKeys(uint32_t keys, uint32_t now, bool fine, uint32_t repeated) {
     if (!keys) return;
     analyzeRow_ = ~0U; // No panel open (also after MODE, which drops it without closePanel).
     switch (state_.mode) {
-    case MeasurementMode::Oscilloscope: if (decoderScreen()) decoderKeys(keys, now); else scopeKeys(keys, now, fine); break;
+    case MeasurementMode::Oscilloscope: if (decoderScreen()) decoderKeys(keys, now); else scopeKeys(keys, now, fine, repeated); break;
     case MeasurementMode::Multimeter: meterKeys(keys, now); break;
     case MeasurementMode::Generator: generatorKeys(keys, now); break;
     case MeasurementMode::Count: break;

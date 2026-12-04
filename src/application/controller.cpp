@@ -405,7 +405,8 @@ void ApplicationController::onKeys(const KeyEvents& events, uint32_t now) {
     } else if (scopeHoldKeys(events.longPress, now)) {
         // F1-F4 held on the Scope waveform screen; a hold never also gives its tap (KeyGestures).
     } else if (state_.settingsOpen) settingsKeys(keys, now);
-    else panelKeys(keys, now, !(events.repeat & (Keypad::Up|Keypad::Down|Keypad::Left|Keypad::Right)));
+    else panelKeys(keys, now, !(events.repeat & (Keypad::Up | Keypad::Down | Keypad::Left | Keypad::Right)),
+                   events.repeat & ~events.shortPress);
 }
 void ApplicationController::changed(uint32_t) { saves_.settingsChanged(); }
 // The guarded profile confirmed after its stable time (BootConfirmation); no NOR write while a host is

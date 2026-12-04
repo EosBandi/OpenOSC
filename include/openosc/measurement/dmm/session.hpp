@@ -169,7 +169,7 @@ public:
     void thermocouple(bool enabled, uint64_t nowUs);
     // The newest packet that decoded, as received (SYST:DMM:PACK?); 0 bytes before the first.
     size_t packet(const uint8_t *&data) const { data = raw_; return rawBytes_; }
-    // What the screen, the needle and SCPI show: the manual HOLD's reading, else the Delayed/Stable/
+    // Main digits and SCPI: the manual HOLD's reading, else the Delayed/Stable/
     // Auto snapshot, else the last reading shown (the latest but for settling ones). held() stays the
     // manual and the DMM's own HOLD only: the statistics, the trend and the log go on under a mode's
     // snapshot (docs/DMM_AUTO_HOLD.md).
@@ -177,6 +177,13 @@ public:
         if (frozen_) return held_;
         const Result *snapshot = detector_.captured();
         return snapshot ? *snapshot : shown_;
+    }
+    // What the bar, the needle and the range indicator follow (GitHub #341): the live reading while
+    // only an Auto snapshot holds the digits, so a new plateau shows as it forms. The manual HOLD and
+    // the DMM's own HOLD freeze them with the digits; Delayed and Stable keep their snapshot.
+    const Result &gaugeReading() const {
+        const bool autoSnapshot = detector_.captured() && detector_.settings().mode == HoldMode::Auto;
+        return autoSnapshot && !frozen_ ? shown_ : displayed();
     }
     // The hold mode's cycle (HoldDetector): configure (cancels it), arm, cancel, service.
     void configureHold(const HoldSettings &settings) { detector_.configure(settings); }

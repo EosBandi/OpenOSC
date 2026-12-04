@@ -27,5 +27,6 @@ struct MeterContext {
     // a named colour, or ColorValue::Inherit for its own).
     bool voltageWarning = false;
     uint8_t warningColor = ColorValue::Inherit;
+    const dmm::Result *gauge = nullptr; // Bar, dial and range when Auto-Hold keeps older digits.
 };
 } // namespace openosc::ui

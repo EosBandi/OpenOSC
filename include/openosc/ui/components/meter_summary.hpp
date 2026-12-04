@@ -67,7 +67,7 @@ public:
     // main digits (MeterText::unit's form; null or empty: none shown).
     void update(const dmm::Result &result, const dmm::Statistics *statistics, uint32_t accent,
                 double reference = 0, bool relative = false, bool peerRelative = false, const char *charge = nullptr,
-                const char *primaryUnit = nullptr);
+                const char *primaryUnit = nullptr, const dmm::Result *gauge = nullptr);
     void bar(const dmm::Result &result, DataStatus status, uint32_t accent,
              const dmm::RelativeReading *relative = nullptr, dmm::TemperatureAxis *axis = nullptr) {
         bar_.update(result, status, accent, relative, axis);

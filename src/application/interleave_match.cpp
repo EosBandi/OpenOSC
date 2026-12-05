@@ -35,7 +35,7 @@ const char *readiness(DataStatus status) {
 }
 class MatchRows final : public ui::PropertyList {
 public:
-    enum Row : unsigned { CaptureRate, Progress, Reference, Primary, Cancel, Count };
+    enum Row : unsigned { CaptureRate, Progress, Reference, Primary, Cancel };
     explicit MatchRows(const Wizard &wizard) : wizard_(wizard) {}
     const char *title() const override { return tr(TextId::SettingsInterleaveGainAndTiming); }
     const char *notice() const override {
@@ -44,19 +44,21 @@ public:
         if (wizard_.step() == Step::Review) return tr(TextId::MsgRestartAfterSavingToApply);
         return nullptr;
     }
-    unsigned count() const override { return Count; }
+    unsigned primaryRow() const { return hasReference() ? Primary : Reference; }
+    unsigned cancelRow() const { return primaryRow() + 1; }
+    unsigned count() const override { return cancelRow() + 1; }
     ui::PropertyKind kind(unsigned row) const override {
-        return row == Cancel || (row == Primary && (wizard_.step() == Step::Reference || wizard_.step() == Step::Review))
+        return row == cancelRow() || (row == primaryRow() && (wizard_.step() == Step::Reference || wizard_.step() == Step::Review))
             ? ui::PropertyKind::Action : ui::PropertyKind::Info;
     }
     void name(unsigned row, char *out, size_t capacity) const override {
         const char *name = "";
-        switch (row) {
+        switch (field(row)) {
         case CaptureRate:
             name = tr(wizard_.issue() == Issue::Impure ? TextId::MatchSineErrorLimit : TextId::MsgCaptureRate);
             break;
-        case Progress: name = tr(wizard_.step() == Step::Review ? TextId::MatchCheckTones : TextId::SettingsProgress); break;
-        case Reference: name = tr(wizard_.step() == Step::Review ? TextId::MatchMedianImprovement : TextId::MatchReferenceFrequency); break;
+        case Progress: name = tr(TextId::SettingsProgress); break;
+        case Reference: name = tr(TextId::MatchReferenceFrequency); break;
         case Primary:
             switch (wizard_.step()) {
             case Step::Reference: name = tr(TextId::MsgMeasureTone); break;
@@ -71,7 +73,8 @@ public:
     }
     void value(unsigned row, char *out, size_t capacity) const override {
         if (capacity) out[0] = 0;
-        if (row == CaptureRate) {
+        const auto item = field(row);
+        if (item == CaptureRate) {
             if (wizard_.issue() == Issue::Impure) {
                 const auto &ratio = wizard_.purityRatios();
                 char a[12], b[12];
@@ -81,25 +84,16 @@ public:
                 std::snprintf(out, capacity, "A %s×  B %s×", a, b);
             } else
                 std::snprintf(out, capacity, "%u MS/s", unsigned(wizard_.rate().value() / 1e6));
-        } else if (row == Progress) {
-            if (wizard_.step() == Step::Review) i18n::format<TextId::MatchPassed>(out, capacity, i18n::Integer(long(Wizard::Verification)));
-            else if (wizard_.frequencyMHz()) {
-                const bool fit = wizard_.index() < Wizard::Training;
-                const i18n::Integer step{long(fit ? wizard_.index() + 1 : wizard_.index() - Wizard::Training + 1)},
-                                    steps(long(fit ? Wizard::Training : Wizard::Verification));
-                if (fit) i18n::format<TextId::MatchFitStep>(out, capacity, step, steps);
-                else i18n::format<TextId::MatchCheckStep>(out, capacity, step, steps);
-            }
-        } else if (row == Reference) {
-            if (wizard_.step() == Step::Review) {
-                char db[16];
-                Decimal::fixed(wizard_.improvementDb(), 1, db, sizeof db);
-                std::snprintf(out, capacity, "%s dB", db);
-            } else if (wizard_.frequencyMHz())
-                std::snprintf(out, capacity, "%u MHz", wizard_.frequencyMHz());
-        }
+        } else if (item == Progress) {
+            const i18n::Integer step{long(hasReference() ? wizard_.index() + 1 : Wizard::Count)};
+            const i18n::Integer steps{long(Wizard::Count)};
+            i18n::format<TextId::MatchFitStep>(out, capacity, step, steps);
+        } else if (item == Reference)
+            std::snprintf(out, capacity, "%u MHz", wizard_.frequencyMHz());
     }
 private:
+    bool hasReference() const { return wizard_.frequencyMHz() != 0; }
+    Row field(unsigned row) const { return static_cast<Row>(row >= Reference && !hasReference() ? row + 1 : row); }
     const Wizard &wizard_;
 };
 } // namespace
@@ -117,13 +111,14 @@ void ApplicationController::openInterleaveMatch(uint32_t now) {
     data_.interleaveMatchCalibrating(true);
     interleaveMatch_.begin(coreHz(), data_.scopeMetadata());
     state_.settingsOpen = false;
-    openPanel(Panel::InterleaveMatch, MatchRows(interleaveMatch_), MatchRows::Primary);
+    const MatchRows rows(interleaveMatch_);
+    openPanel(Panel::InterleaveMatch, rows, rows.primaryRow());
 }
 void ApplicationController::showInterleaveMatch() {
-    using Rows = MatchRows;
+    const MatchRows rows(interleaveMatch_);
     const auto step = interleaveMatch_.step();
-    navigator_.reset(step == Step::Measuring || step == Step::Failed ? Rows::Cancel : Rows::Primary);
-    view_.properties(Rows(interleaveMatch_), navigator_);
+    navigator_.reset(step == Step::Measuring || step == Step::Failed ? rows.cancelRow() : rows.primaryRow());
+    view_.properties(rows, navigator_);
 }
 void ApplicationController::finishInterleaveMatch(uint32_t now, Tooltip kind, const char *notice, bool returnToSettings) {
     data_.interleaveMatchCalibrating(false);
@@ -139,10 +134,10 @@ void ApplicationController::interleaveMatchKeys(uint32_t keys, uint32_t now) {
     MatchRows rows(interleaveMatch_);
     using Outcome = ui::PropertyNavigator::Outcome;
     const auto action = (keys & Keypad::Mode) ? Outcome::Back : navigator_.keys(keys, rows);
-    if (action == Outcome::Back || (action == Outcome::Activate && navigator_.row() == MatchRows::Cancel)) {
+    if (action == Outcome::Back || (action == Outcome::Activate && navigator_.row() == rows.cancelRow())) {
         finishInterleaveMatch(now, Tooltip::Done, tr(TextId::MsgInterleaveCalibrationCancelled)); return;
     }
-    if (action == Outcome::Activate && navigator_.row() == MatchRows::Primary) {
+    if (action == Outcome::Activate && navigator_.row() == rows.primaryRow()) {
         if (interleaveMatch_.step() == Step::Reference) {
             interleaveMatch_.startTone(now, data_.nowUs());
             showInterleaveMatch();

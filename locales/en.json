@@ -1147,21 +1147,11 @@
             ]
         },
         "calibration_key": "Calibration",
-        "match_check_tones": "Check tones",
-        "match_median_improvement": "Median improvement",
         "match_reference": "Reference",
         "match_reference_frequency": "Reference frequency",
         "match_sine_error_limit": "Sine error / limit",
-        "match_passed": "{count} passed",
         "match_fit_step": {
             "full": "Fit {step}/{steps}",
-            "args": [
-                "step",
-                "steps"
-            ]
-        },
-        "match_check_step": {
-            "full": "Check {step}/{steps}",
             "args": [
                 "step",
                 "steps"

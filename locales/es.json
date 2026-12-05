@@ -1511,20 +1511,10 @@
         "zero_restore_failed": "hecho; captura no restaurada: RUN o reinicie",
         "calibration_outcome": "{name}: {outcome}",
         "calibration_key": "Calibración",
-        "match_check_tones": {
-            "full": "Tonos de prueba",
-            "short": "Tonos"
-        },
-        "match_median_improvement": {
-            "full": "Mejora mediana",
-            "short": "Mejora med."
-        },
         "match_reference": "Referencia",
         "match_reference_frequency": "Frecuencia de referencia",
         "match_sine_error_limit": "Error del seno / límite",
-        "match_passed": "{count} superadas",
         "match_fit_step": "Ajuste {step}/{steps}",
-        "match_check_step": "Prueba {step}/{steps}",
         "interleave_offset_saved_at": "Offset de intercalado {offset} guardado ({mhz} MHz)",
         "interleave_not_quiet": "Entrada con ruido ({spread} códigos): conecte CH1 a masa",
         "interleave_clipped": {

@@ -1468,17 +1468,11 @@
       "full": "{name}: {outcome}"
     },
     "calibration_key": "Kalibrierung",
-    "match_check_tones": "Prüftöne kontrollieren",
-    "match_median_improvement": "Median-Verbesserung",
     "match_reference": "Referenz",
     "match_reference_frequency": "Referenzfrequenz",
     "match_sine_error_limit": "Sinusfehler / Limit",
-    "match_passed": "{count} bestanden",
     "match_fit_step": {
       "full": "Anpassung {step}/{steps}"
-    },
-    "match_check_step": {
-      "full": "Prüfung {step}/{steps}"
     },
     "interleave_offset_saved_at": {
       "full": "Interleave-Offset {offset} gespeichert ({mhz} MHz)"

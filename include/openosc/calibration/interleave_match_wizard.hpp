@@ -7,7 +7,8 @@ class InterleaveMatchWizard {
 public:
     enum class Step : uint8_t { Reference, Measuring, Review, Failed };
     enum class Issue : uint8_t { None, NoFrame, WrongFrequency, Level, Impure, Fit, Validation };
-    static constexpr unsigned Training = 6, Verification = 5, Count = Training + Verification;
+    // Reference tones 2, 12 and 24 MHz. The last one also checks the fitted filter automatically.
+    static constexpr unsigned Count = 3;
     static constexpr uint32_t Points = 4096, SettleMs = 100, TimeoutMs = 3000;
     // Fresh frames one Measure tone may refuse as impure before it reports Issue::Impure.
     static constexpr unsigned PurityFrames = 5;
@@ -31,8 +32,8 @@ public:
     Step step() const { return step_; }
     Issue issue() const { return issue_; }
     unsigned index() const { return index_; }
+    // The next reference tone, or 0 once all Count tones are measured.
     unsigned frequencyMHz() const;
-    float improvementDb() const { return improvement_[Verification / 2]; }
     // RMS residual over its limit for the even (ADC B) and odd (ADC A) points of the last frame this
     // Measure tone refused as impure; above 1 for a refused lane. Zero until a frame is refused.
     const std::array<float, 2> &purityRatios() const { return purity_; }
@@ -43,11 +44,11 @@ public:
 
 private:
     bool fit();
-    void acceptVerification(double before, double after);
+    bool fitsTones() const;
     void refuseImpure(float even, float odd);
-    struct Ratio { float omega, real, imag; };
-    Ratio training_[Training]{};
-    float improvement_[Verification]{};
+    // A tone's ADC A/B phasor ratio and the smallest interleave image its fit can resolve.
+    struct Ratio { float omega, real, imag, floor; };
+    Ratio tones_[Count]{};
     scope::InterleaveMatch filter_;
     scope::ChannelMetadata channel_;
     Rational rate_;

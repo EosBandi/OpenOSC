@@ -1043,17 +1043,11 @@
             "full": "{name} {outcome}"
         },
         "calibration_key": "Étalonnage",
-        "match_check_tones": "Vérifier sinusoïdes",
-        "match_median_improvement": "Amélioration médiane",
         "match_reference": "Référence",
         "match_reference_frequency": "Fréquence de référence",
         "match_sine_error_limit": "Erreur sinus / limite",
-        "match_passed": "{count} réussis",
         "match_fit_step": {
             "full": "Ajust. {step}/{steps}"
-        },
-        "match_check_step": {
-            "full": "Vérif. {step}/{steps}"
         },
         "interleave_offset_saved_at": {
             "full": "Décalage entrelacement {offset} sauvé ({mhz} MHz)"

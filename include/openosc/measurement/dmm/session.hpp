@@ -116,25 +116,24 @@ private:
     unsigned span_ = DefaultSpan;
     bool any_ = false;
 };
-// The factory's resistance settling after an overload (dmm_update_display 703S 0803C514 / 706S
-// 0803CDB0, flag 0x20001026 / 0x20001056, counter 0x20001027 / 0x20001057). An overload in resistance
-// mode arms it so the display stays on OL while the input settles. Continuity has no range to settle.
-// Each overload re-arms it in full. Session clears it on a function change or selection and pauses
-// it under HOLD.
+// Resistance settling after an overload, bounded by the factory's (dmm_update_display 703S 0803C514 /
+// 706S 0803CDB0, flag 0x20001026 / 0x20001056, counter 0x20001027 / 0x20001057: two readings after
+// any OL in an Ohm unit). An overload in resistance arms it. A reading in the range of the packet
+// before it is shown at once (GitHub #417): the controller hunts the range on its OL packets, so the
+// first number in the range they settled on is final. A reading that arrives on a range change, or
+// in no known range, is not shown, at most Skipped in a row. Continuity has no range to settle and a
+// manual range does not hunt. Each overload re-arms it in full. Session clears it on a function change
+// or selection, forgets the previous range when its readings go stale, and only tracks the range
+// under HOLD.
 class OverloadSettle {
 public:
     static constexpr unsigned Skipped = 2;
-    bool skip(const Result &result) { // True: this reading is not shown.
-        if (result.kind != Kind::Resistance || result.primary.quantity != Quantity::Resistance) return false;
-        if (result.primary.status == DataStatus::Overload) { left_ = Skipped; return false; }
-        if (!left_) return false;
-        if (result.range == RangeMode::Manual) { left_ = 0; return false; } // No range hunt to settle: shown at once.
-        --left_;
-        return true;
-    }
-    void clear() { left_ = 0; }
+    bool skip(const Result &result, bool held); // True: this reading is not shown.
+    void clear() { left_ = 0; forget(); }
+    void forget() { previous_ = NoRange; }
 private:
-    unsigned left_ = 0;
+    static constexpr unsigned NoRange = ~0U;
+    unsigned left_ = 0, previous_ = NoRange; // previous_: the last packet's resistance range index.
 };
 class Session {
 public:
@@ -144,7 +143,7 @@ public:
     bool userHeld() const { return userHold_; }
     DataStatus status(uint64_t nowUs, uint64_t staleAfterUs) const;
     // Readings before nowUs are stale (an activation, a resume): the charge's run ends there too.
-    void expire(uint64_t nowUs) { freshFromUs_ = nowUs; charge_.interrupt(); }
+    void expire(uint64_t nowUs) { freshFromUs_ = nowUs; charge_.interrupt(); settle_.forget(); }
     // The last packet as decoded: its function, range, HOLD and REL flags for the commands, and the
     // raw stream (log, serial output). Settling readings (OverloadSettle) are here too.
     const Result &latest() const { return latest_; }

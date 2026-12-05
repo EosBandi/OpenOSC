@@ -1,5 +1,6 @@
 #include "openosc/measurement/dmm/session.hpp"
 #include "openosc/measurement/dmm/function.hpp"
+#include "openosc/measurement/dmm/ranges.hpp"
 #include "openosc/data/decimal.hpp"
 #include <algorithm>
 #include <cmath>
@@ -168,6 +169,20 @@ bool History::column(unsigned index, uint64_t endUs, Column &output) const {
     output = {column, overload};
     return true;
 }
+bool OverloadSettle::skip(const Result &result, bool held) {
+    const bool resistance = result.kind == Kind::Resistance && result.primary.quantity == Quantity::Resistance;
+    unsigned range = NoRange;
+    if (!resistance || !Ranges::current(result, &range)) range = NoRange;
+    const bool settled = range != NoRange && range == previous_;
+    previous_ = range;
+    if (!resistance || held) return false;
+    if (result.primary.status == DataStatus::Overload) { left_ = Skipped; return false; }
+    if (!left_) return false;
+    // A manual range does not hunt, and the range the last packet settled on holds: shown at once.
+    if (result.range == RangeMode::Manual || settled) { left_ = 0; return false; }
+    --left_;
+    return true;
+}
 void Session::reselect() {
     resetStatistics(); // The charge stays: only a confirmed packet of another function resets it.
     settle_.clear();
@@ -211,7 +226,7 @@ bool Session::accept(const uint8_t *packet, size_t bytes, uint64_t timestampUs, 
     // After a resistance overload, settling readings are skipped: nothing below sees them (display, hold
     // mode, statistics, trend). Under HOLD the settling waits, as the factory decodes nothing then.
     if (functionChanged) settle_.clear();
-    if (!userHold_ && !candidate.packetHold && settle_.skip(candidate)) return true;
+    if (settle_.skip(candidate, userHold_ || candidate.packetHold)) return true;
     shown_ = candidate;
     detector_.observe(candidate, {relative_.active() && !functionChanged, candidate.packetHold,
                                   functionPending || (awaiting_ && !settles)});

@@ -159,16 +159,18 @@ unsigned DshotDecoder::replyLevelAt(uint32_t t) const { // Idle-low effective st
     for (unsigned i = 0; i < replyCount_; ++i) n += replyEdges_[i] <= t;
     return n & 1u;
 }
-bool DshotDecoder::verifyReply(unsigned v12, int64_t origin, uint64_t periodQ16) const {
+bool DshotDecoder::verifyReply(unsigned v12, int64_t origin, uint64_t periodQ16, uint64_t *residualOut) const {
     // The reply begins with the idle->active edge, so bit cell 0 starts at that first edge (origin). Build
     // the full level sequence idle, 21 samples (cell 0 differs from idle), idle and match its edges. The
     // period is fractional (Q16), so the expected edge at origin + j*period keeps its sub-sample part and
-    // does not drift across the frame; the tolerance is 45 % of a period, also in Q16.
+    // does not drift across the frame; the tolerance is 45 % of a period, also in Q16. residualOut, when
+    // given, receives the total edge misfit so callers can rank several passing candidates by timing fit.
     const uint32_t gcr = gcrOf(v12);
     uint8_t lvl[23];
     lvl[0] = 0; lvl[22] = 0; lvl[1] = 1; // Idle, then the first sample (active), ... , idle.
     for (int i = 0; i < 20; ++i) lvl[i + 2] = uint8_t(lvl[i + 1] ^ ((gcr >> (19 - i)) & 1u));
     const int64_t tol = int64_t((periodQ16 * 45u) / 100u);
+    uint64_t residual = 0;
     unsigned expected = 0;
     for (int j = 0; j < 22; ++j) { // An edge at origin + j*period wherever the level changes.
         if (lvl[j] == lvl[j + 1]) continue;
@@ -177,11 +179,14 @@ bool DshotDecoder::verifyReply(unsigned v12, int64_t origin, uint64_t periodQ16)
         const int64_t eQ16 = int64_t(replyEdges_[expected]) << 16;
         const int64_t d = eQ16 > atQ16 ? eQ16 - atQ16 : atQ16 - eQ16;
         if (d > tol) return false;
+        residual += uint64_t(d);
         ++expected;
     }
-    return expected == replyCount_; // Every observed edge accounted for, in order.
+    if (expected != replyCount_) return false; // Every observed edge accounted for, in order.
+    if (residualOut) *residualOut = residual;
+    return true;
 }
-bool DshotDecoder::tryReply(uint64_t periodQ16, unsigned &v12Out, uint32_t &periodOut) {
+bool DshotDecoder::tryReply(uint64_t periodQ16, unsigned &v12Out, uint32_t &periodOut, uint64_t &residualOut) {
     if (periodQ16 < (2ull << 16)) return false;
     const int64_t origin = int64_t(replyEdges_[0]); // Cell 0 starts at the first (idle->active) edge.
     uint32_t v = 0;
@@ -202,9 +207,11 @@ bool DshotDecoder::tryReply(uint64_t periodQ16, unsigned &v12Out, uint32_t &peri
     csum = uint16_t(csum ^ (csum >> 4));
     if ((csum & 0x0Fu) != 0x0Fu) return false;
     const unsigned v12 = d16 >> 4;
-    if (!verifyReply(v12, origin, periodQ16)) return false;
+    uint64_t residual = 0;
+    if (!verifyReply(v12, origin, periodQ16, &residual)) return false;
     v12Out = v12;
     periodOut = v12 == 0x0FFFu ? 0u : (uint32_t(v12 & 0x1FFu) << (v12 >> 9)); // 0x0FFF: motor stopped.
+    residualOut = residual;
     return true;
 }
 void DshotDecoder::decodeReply(ResultSet &result) {
@@ -223,15 +230,24 @@ void DshotDecoder::decodeReply(ResultSet &result) {
         // span / div keeps its fractional part: the reply need not be a whole number of samples a bit.
         for (unsigned div = 18; div <= 20; ++div) cands[nc++] = (uint64_t(span) << 16) / div;
         if (cmdPeriod_) cands[nc++] = (uint64_t(cmdPeriod_) << 16) * 4u / 5u;
+        // More than one candidate period can pass the CRC; a wrong one occasionally does. Keep the passing
+        // candidate whose edges fit the observed burst best (smallest residual), not merely the first.
+        uint64_t bestResidual = 0, bestCand = 0;
+        unsigned bestV12 = 0;
+        uint32_t bestPeriodUs = 0;
+        bool found = false;
         for (unsigned ci = 0; ci < nc; ++ci) {
-            unsigned v12; uint32_t periodUs;
-            if (tryReply(cands[ci], v12, periodUs)) {
-                uint16_t flags = 0;
-                if (v12 == 0x0FFFu) flags |= Note;        // Motor stopped.
-                if (cands[ci] < (uint64_t(MinBitPoints) << 16)) flags |= FsLow; // Too few points a bit to trust the codes.
-                emitTelemetry(first, last, v12, periodUs, flags, result);
-                return;
+            unsigned v12; uint32_t periodUs; uint64_t residual;
+            if (tryReply(cands[ci], v12, periodUs, residual) && (!found || residual < bestResidual)) {
+                found = true; bestResidual = residual; bestCand = cands[ci]; bestV12 = v12; bestPeriodUs = periodUs;
             }
+        }
+        if (found) {
+            uint16_t flags = 0;
+            if (bestV12 == 0x0FFFu) flags |= Note;        // Motor stopped.
+            if (bestCand < (uint64_t(MinBitPoints) << 16)) flags |= FsLow; // Too few points a bit to trust the codes.
+            emitTelemetry(first, last, bestV12, bestPeriodUs, flags, result);
+            return;
         }
     }
     emitTelemetry(first, last, 0, 0, CheckFailed, result); // The reply could not be decoded.

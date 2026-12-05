@@ -223,6 +223,25 @@ void test_bidir_reply_fractional() {
     TEST_ASSERT_EQUAL_UINT32(expectedPeriod, DshotDecoder::periodMicros(*tel));
 }
 
+// A reply where the first timing candidate to pass the CRC decodes to the wrong value (97), while another
+// candidate fits the observed edges better and decodes correctly (109). The decoder must weigh all passing
+// candidates by timing fit, not report the first that passes.
+void test_bidir_reply_best_fit() {
+    const unsigned v12 = 109; // 0x06D: exponent 0, mantissa 109 -> period 109 us.
+    Line line; line.invert = true; line.T = 18; // 14.4 reply samples/bit.
+    line.idle();
+    line.frame(buildBidiFrame(800, 1));
+    line.hold(0, 10 * line.T);
+    line.reply(v12, line.T * 4.0 / 5.0);
+    line.idle(8 * line.T);
+    decode(line, /*bidi=*/true);
+    const DecodeEvent *tel = firstOf(DshotTelemetry);
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed);
+    TEST_ASSERT_EQUAL_UINT(v12, DshotDecoder::value12(*tel));
+    TEST_ASSERT_EQUAL_UINT32(109, DshotDecoder::periodMicros(*tel));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_crc_vector);
@@ -236,5 +255,6 @@ int main(int, char **) {
     RUN_TEST(test_bidir_erpm_reply);
     RUN_TEST(test_bidir_stopped);
     RUN_TEST(test_bidir_reply_fractional);
+    RUN_TEST(test_bidir_reply_best_fit);
     return UNITY_END();
 }

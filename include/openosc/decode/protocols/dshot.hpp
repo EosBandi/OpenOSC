@@ -72,9 +72,11 @@ private:
     // One attempt at a candidate bit period, held in Q16 samples (16 fractional bits) so a reply at a
     // fractional sample rate (DShot600 at 8 or 10 MS/s) is sampled at the right place in every cell rather
     // than drifting as the rounding error accumulates across 21 cells.
-    bool tryReply(uint64_t periodQ16, unsigned &v12Out, uint32_t &periodOut);
+    // residualOut receives the total edge misfit (sum of |observed - expected|, Q16 samples): decodeReply
+    // keeps the passing candidate with the smallest misfit, not merely the first that passes CRC.
+    bool tryReply(uint64_t periodQ16, unsigned &v12Out, uint32_t &periodOut, uint64_t &residualOut);
     unsigned replyLevelAt(uint32_t t) const;        // The effective level (idle 0) at time t from the reply edges.
-    bool verifyReply(unsigned v12, int64_t origin, uint64_t periodQ16) const; // Re-encode and match the edges.
+    bool verifyReply(unsigned v12, int64_t origin, uint64_t periodQ16, uint64_t *residualOut = nullptr) const;
     EventWriter writer_;
     uint32_t riseIndex_ = 0, frameFirst_ = 0, lastFall_ = 0, frameT_ = 0, tPeriod_ = 0;
     uint32_t highTimes_[BitsPerFrame]{};

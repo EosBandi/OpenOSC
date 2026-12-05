@@ -5,7 +5,7 @@
 namespace openosc::calibration {
 ScopeRequest ZeroSampler::trial(const ScopeRequest &original,unsigned range,unsigned point) {
     auto request=original;
-    request.timebaseNs=1000000; request.rollAuto=false; // DataAccess takes these frames into its trial area.
+    request.timebaseNs=TrialTimebaseNs; request.rollAuto=false; // DataAccess takes these frames into its trial area.
     request.trigger={};
     for (unsigned c=0;c<2;++c) {
         request.frontend.enabled[c]=true; request.frontend.range[c]=range<ZeroProfile::Ranges ? range : ZeroProfile::Ranges-1;
@@ -22,7 +22,7 @@ void ZeroSampler::reset(unsigned range,uint32_t total,uint32_t now) {
 }
 bool ZeroSampler::matches(const scope::FrameView &frame) const {
     const auto &metadata=frame.metadata();
-    if (metadata.rolling || metadata.timebaseNs!=1000000 || metadata.samples<128 ||
+    if (metadata.rolling || metadata.timebaseNs!=TrialTimebaseNs || metadata.samples<128 ||
         int32_t(uint32_t(metadata.timestampUs/1000)-appliedAt_)<int32_t(SettleMs)) return false;
     for (const auto &channel:metadata.channels)
         if (!channel.enabled || channel.coupling!=scope::Coupling::Dc ||

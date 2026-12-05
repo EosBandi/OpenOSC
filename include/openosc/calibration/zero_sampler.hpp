@@ -9,10 +9,12 @@ namespace openosc::calibration {
 // from it). The expected zero code is the frame's own metadata, which must stay the same.
 class ZeroSampler {
 public:
+    // An 8192-point two-channel trial needs a short enough sweep for the ADC's 1 MS/s minimum.
+    static constexpr uint64_t TrialTimebaseNs = 500000;
     static constexpr uint32_t SettleMs=scope::AnalogFrontend::SettleMs,OutlierDivisor=2048;
     enum class Take { None,Taken,Uncalibrated };
     struct Statistics { double mean=0,variance=0; int minimum=0,maximum=0; uint32_t outliers=0; };
-    // Both channels on, DC, at `range` and node `point`, 1 ms/div, no trigger, probe 1:1.
+    // Both channels on, DC, at `range` and node `point`, no trigger, probe 1:1.
     static ScopeRequest trial(const ScopeRequest &original,unsigned range,unsigned point);
     // A new measurement of `total` samples per channel at `range`, the analog path changed at `now`.
     void reset(unsigned range,uint32_t total,uint32_t now);

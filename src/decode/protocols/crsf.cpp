@@ -77,10 +77,12 @@ void CrsfDecoder::onByte(uint8_t value, uint32_t first, uint32_t last, uint16_t 
     case State::Length:
         if (value < MinLength || value > MaxLength) { // Not a frame after all: the address byte is a fragment.
             if (!fragment_) { fragment_ = true; fragmentFirst_ = frameFirst_; }
-            fragmentLast_ = last;
-            // Re-test this byte as a possible address in the same step.
+            // End the fragment at this byte's start: if it is itself a sync byte the re-test below begins a
+            // new frame here, so the fragment must not cover it; if it is not, the Hunt re-test extends the
+            // fragment to this byte's end. Either way the byte is never assigned to both a fragment and a frame.
+            fragmentLast_ = first;
             state_ = State::Hunt;
-            onByte(value, first, last, err, result);
+            onByte(value, first, last, err, result); // Re-test this byte as a possible address in the same step.
             return;
         }
         // A real frame starts here, so emit any bytes seen before this address now, in order, rather than

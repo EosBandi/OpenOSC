@@ -190,6 +190,25 @@ void test_fragment_before_frame_order() {
     TEST_ASSERT_TRUE(fragIdx < frameIdx);
 }
 
+// A stray sync byte (0xC8) whose "length" byte is itself a sync byte (0xEA = 234, out of range): the first
+// is a fragment, the second starts the real frame. The fragment must end at the second byte's start, so the
+// reused byte is never assigned to both the fragment and the frame.
+void test_reused_sync_no_overlap() {
+    Line line;
+    line.idle();
+    line.character(CrsfDecoder::AddrFc);                         // A stray address; its next byte is out of range.
+    line.bytes(frame(CrsfDecoder::AddrHandset, 0x08, {1, 2, 3})); // 0xEA frame: 0xEA is the rejected "length".
+    line.idle();
+    decode(line);
+    const DecodeEvent *frag = firstOf(CrsfFragment);
+    const DecodeEvent *e = firstOf(CrsfFrame);
+    TEST_ASSERT_NOT_NULL(frag);
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_EQUAL_UINT(CrsfDecoder::AddrHandset, CrsfDecoder::address(*e));
+    TEST_ASSERT_FALSE(e->flags & CheckFailed);
+    TEST_ASSERT_TRUE(frag->last <= e->first); // No overlap: the fragment ends at or before the frame's first byte.
+}
+
 void test_two_frames() {
     Line line;
     line.idle();
@@ -212,6 +231,7 @@ int main(int, char **) {
     RUN_TEST(test_leading_fragment);
     RUN_TEST(test_broadcast_address);
     RUN_TEST(test_fragment_before_frame_order);
+    RUN_TEST(test_reused_sync_no_overlap);
     RUN_TEST(test_two_frames);
     return UNITY_END();
 }

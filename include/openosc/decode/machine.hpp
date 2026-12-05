@@ -8,6 +8,7 @@
 #include "openosc/decode/protocols/onewire.hpp"
 #include "openosc/decode/protocols/modbus.hpp"
 #include "openosc/decode/protocols/mdio.hpp"
+#include "openosc/decode/protocols/sbus.hpp"
 #include "openosc/decode/protocols/spi.hpp"
 #include "openosc/decode/protocols/uart.hpp"
 #include "openosc/decode/protocols/ws2812.hpp"
@@ -60,6 +61,7 @@ private:
         protocols::IrDecoder ir;
         protocols::MdioDecoder mdio;
         protocols::MavlinkDecoder mavlink;
+        protocols::SbusDecoder sbus;
         Storage() {}
     };
     alignas(Storage) unsigned char storage_[sizeof(Storage)];

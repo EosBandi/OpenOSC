@@ -69,6 +69,11 @@ bool ProtocolMachine::configure(const Settings &s, const scope::FrameMetadata &m
         o.baud = s.uart.baud; o.inverted = s.uartInverted();
         return emplace<MavlinkDecoder>().configure(o, fs);
     }
+    case Protocol::Sbus: { // 100 kBd 8E2; standard S.BUS idles low (inverted). uart.inverted 0 (default)
+        SbusOptions o;                 // keeps the inverted line; the IdleLevel row flips to a non-inverted tap.
+        o.inverted = !s.uart.inverted;
+        return emplace<SbusDecoder>().configure(o, fs);
+    }
     default: decoder_ = nullptr; return false;
     }
 }
@@ -87,6 +92,7 @@ uint32_t ProtocolMachine::dropped() const {
     case Protocol::Ir: return as<IrDecoder>().dropped();
     case Protocol::Mdio: return as<MdioDecoder>().dropped();
     case Protocol::Mavlink: return as<MavlinkDecoder>().dropped();
+    case Protocol::Sbus: return as<SbusDecoder>().dropped();
     case Protocol::I2c: return as<I2cDecoder>().dropped();
     case Protocol::Spi: return as<SpiDecoder>().dropped();
     case Protocol::Lin: return as<LinDecoder>().dropped();

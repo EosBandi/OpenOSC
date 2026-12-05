@@ -36,6 +36,8 @@ enum Kind : uint8_t {
     MdioFragment = 0xB1, // Bits before the record's first idle bit (Cut).
     MavlinkFrame = 0xC0, // STX .. the last CRC (or signature) byte: msgid (field), SYSID/COMPID/SEQ (aux), payload.
     MavlinkFragment = 0xC1, // Bytes before the record's first STX, or between frames (Cut).
+    SbusFrame = 0xD0,    // 0x0F .. the 25th byte: the flags (field), 16 channels of 11 bits (Words16 payload).
+    SbusFragment = 0xD1, // Bytes before the record's first 0x0F start byte, or a bad frame's resync (Cut).
 };
 constexpr unsigned protocolOf(uint8_t kind) { return kind >> 4; }
 // DecodeEvent::flags above the base ones (Open 0, Cut 1, Continued 2, Glitch 3). One bit may name a

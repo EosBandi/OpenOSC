@@ -103,6 +103,7 @@ void DecoderProperties::layout() {
     case Protocol::Ir: add(R::Line); break;
     case Protocol::Mdio: add(R::Line); break; // MDC's channel; MDIO on the other.
     case Protocol::Mavlink: for (R r : {R::Line, R::UartBaud, R::IdleLevel}) add(r); break; // 8N1, LSB first.
+    case Protocol::Sbus: for (R r : {R::Line, R::IdleLevel}) add(r); break; // 100 kBd 8E2; the toggle picks the polarity.
     case Protocol::Can: for (R r : {R::CanSource, R::CanBitrate, R::SamplePoint, R::DataBitrate, R::DataSamplePoint}) add(r); break;
     case Protocol::Rs485: case Protocol::Dmx512: case Protocol::Modbus:
         add(R::Rs485Source);
@@ -297,7 +298,10 @@ void DecoderProperties::optionName(unsigned i, unsigned index, char *output, siz
     case R::Parity: text(index < 5 ? parities[index] : T::Count); break;
     case R::StopBits: std::snprintf(output, capacity, "%s", index < 3 ? stops[index] : ""); break;
     case R::BitOrder: case R::SpiOrder: text(index ? T::DecoderMsbFirst : T::DecoderLsbFirst); break;
-    case R::IdleLevel: text(index ? T::DecoderIdleInverted : T::LevelHigh); break;
+    case R::IdleLevel: // SBUS defaults to inverted (idle low, standard) at index 0; index 1 is a non-inverted tap.
+        if (settings_.protocol == Protocol::Sbus) text(index ? T::DecoderNormalIdleHigh : T::DecoderInvertedIdleLow);
+        else text(index ? T::DecoderIdleInverted : T::LevelHigh);
+        break;
     case R::SpiMode: std::snprintf(output, capacity, "%s", index < 4 ? modes[index] : ""); break;
     case R::WordBits: std::snprintf(output, capacity, "%u", index + 4); break;
     case R::WordStart: text(index ? T::DecoderManualStart : T::DecoderAfterPause); break;

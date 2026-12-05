@@ -78,6 +78,8 @@ const char *kindName(uint8_t kind) {
     case MdioFragment: return "mdio_fragment";
     case MavlinkFrame: return "mavlink_frame";
     case MavlinkFragment: return "mavlink_fragment";
+    case SbusFrame: return "sbus_frame";
+    case SbusFragment: return "sbus_fragment";
     default: return nullptr;
     }
 }

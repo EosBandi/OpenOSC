@@ -5,6 +5,7 @@
 #include "openosc/decode/protocols/dshot.hpp"
 #include "openosc/decode/table_text.hpp"
 #include <unity.h>
+#include <cmath>
 #include <vector>
 
 using namespace openosc;
@@ -40,11 +41,18 @@ struct Line {
     void idle(uint32_t points = 120) { hold(0, points); }
     void bit(int one) { const uint32_t high = one ? (3 * T) / 4 : (3 * T) / 8; hold(1, high); hold(0, T - high); }
     void frame(uint16_t f) { for (int i = 15; i >= 0; --i) bit((f >> i) & 1); }
-    void reply(unsigned v12, uint32_t Tr) { // 21 GCR samples; the first sample is active (idle->active edge).
+    void reply(unsigned v12, double Tr) { // 21 GCR cells; the first cell is active (idle->active edge).
         const uint32_t g = gcr20(v12);
+        int levels[21];
         int s = 1; // Effective-stream seed: on a real idle-high wire the reply begins by pulling active.
-        hold(s, Tr);
-        for (int i = 19; i >= 0; --i) { s ^= (g >> i) & 1; hold(s, Tr); }
+        levels[0] = s;
+        for (int i = 19, c = 1; i >= 0; --i, ++c) { s ^= (g >> i) & 1; levels[c] = s; }
+        // Cell c spans [round(c*Tr), round((c+1)*Tr)): a fractional Tr puts the cell boundaries off the
+        // sample grid, exactly as a reply at a non-integer sample rate would appear on the wire.
+        for (int c = 0; c < 21; ++c) {
+            const uint32_t a = uint32_t(std::llround(c * Tr)), b = uint32_t(std::llround((c + 1) * Tr));
+            hold(levels[c], b - a);
+        }
     }
     uint32_t points() const { return uint32_t(levels.size()); }
     uint8_t first() const { return levels.empty() ? 0 : uint8_t(levels.front() ^ uint8_t(invert)); }
@@ -195,6 +203,26 @@ void test_bidir_stopped() {
     TEST_ASSERT_EQUAL_UINT32(0, DshotDecoder::periodMicros(*tel));
 }
 
+// A reply at a fractional sample rate (DShot600 at 8 or 10 MS/s): 14.4 reply samples a bit here. The
+// period must stay fractional through sampling and edge verification, or the sample points drift out of
+// their cells across the 21 cells and the clean reply is wrongly rejected.
+void test_bidir_reply_fractional() {
+    const unsigned v12 = (2u << 9) | 0x055u; // exponent 2, mantissa 0x055: period = 0x055 << 2.
+    const uint32_t expectedPeriod = uint32_t(0x055u) << 2;
+    Line line; line.invert = true; line.T = 18; // Reply bit = 18*4/5 = 14.4 samples: not a whole number.
+    line.idle();
+    line.frame(buildBidiFrame(1200, 0));
+    line.hold(0, 10 * line.T);
+    line.reply(v12, line.T * 4.0 / 5.0);
+    line.idle(8 * line.T);
+    decode(line, /*bidi=*/true);
+    const DecodeEvent *tel = firstOf(DshotTelemetry);
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed);
+    TEST_ASSERT_EQUAL_UINT(v12, DshotDecoder::value12(*tel));
+    TEST_ASSERT_EQUAL_UINT32(expectedPeriod, DshotDecoder::periodMicros(*tel));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_crc_vector);
@@ -207,5 +235,6 @@ int main(int, char **) {
     RUN_TEST(test_bidir_command);
     RUN_TEST(test_bidir_erpm_reply);
     RUN_TEST(test_bidir_stopped);
+    RUN_TEST(test_bidir_reply_fractional);
     return UNITY_END();
 }

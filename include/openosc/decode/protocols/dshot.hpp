@@ -69,9 +69,12 @@ private:
     void emitFragment(uint32_t last, ResultSet &result);
     void emitTelemetry(uint32_t first, uint32_t last, unsigned v12, uint32_t periodUs, uint16_t flags, ResultSet &result);
     void decodeReply(ResultSet &result);           // Decode the collected GCR reply, or flag it bad.
-    bool tryReply(uint32_t period, unsigned &v12Out, uint32_t &periodOut); // One bit-period attempt.
+    // One attempt at a candidate bit period, held in Q16 samples (16 fractional bits) so a reply at a
+    // fractional sample rate (DShot600 at 8 or 10 MS/s) is sampled at the right place in every cell rather
+    // than drifting as the rounding error accumulates across 21 cells.
+    bool tryReply(uint64_t periodQ16, unsigned &v12Out, uint32_t &periodOut);
     unsigned replyLevelAt(uint32_t t) const;        // The effective level (idle 0) at time t from the reply edges.
-    bool verifyReply(unsigned v12, int64_t origin, uint32_t period) const; // Re-encode and match the edges.
+    bool verifyReply(unsigned v12, int64_t origin, uint64_t periodQ16) const; // Re-encode and match the edges.
     EventWriter writer_;
     uint32_t riseIndex_ = 0, frameFirst_ = 0, lastFall_ = 0, frameT_ = 0, tPeriod_ = 0;
     uint32_t highTimes_[BitsPerFrame]{};

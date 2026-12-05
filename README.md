@@ -206,6 +206,16 @@ Captured on a ZT703S running OpenOSC. The Bode screens replay a recorded twin-T 
 - FAT check, repair and format, calibration viewer and factory-block backup
 - Automatic startup when the main firmware is missing or invalid
 
+On a 16 MiB SPI NOR, **FORMAT EXTERNAL DISK** in Recovery creates a 14 MiB FAT volume compatible
+with the factory bootloader. OpenOSC uses a rotating journal outside that volume to recover an
+interrupted 4 KiB rewrite before mounting the disk. Update both OpenOSC Recovery and firmware before
+formatting. Installing an update preserves the existing volume. Formatting erases files and user
+calibration, so export the data you want to keep first. To reformat a protected volume, use Recovery.
+The factory bootloader writes directly to FAT. Safe eject still flushes the computer's writes and
+lets it finish file operations that span several blocks.
+When the factory boot recreates its directories before a root-directory replay, OpenOSC keeps
+the first copy and gives the extra copies `OSCRxxxx.DIR` names while preserving their data.
+
 ## How it works
 
 The device's own factory bootloader occupies the first 128 KiB of internal Flash. OpenOSC never

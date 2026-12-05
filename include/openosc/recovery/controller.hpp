@@ -59,7 +59,7 @@ private:
     fat::Formatter formatter_;
     FactoryBackup backup_;
     ImageCatalog catalog_;
-    bool storageReady_ = false;
+    bool norReady_ = false, storageReady_ = false;
     bool updateFolderError_ = false;
     State state_ = State::Main;
     Action action_ = Action::Update;

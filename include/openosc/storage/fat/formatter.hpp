@@ -10,7 +10,7 @@ class Formatter {
 public:
     enum class State { Idle,Filesystem,Directories,Verify,Complete,Failed };
     Formatter(BlockDevice &disk,openosc::Filesystem &fs) : disk_(disk),fs_(fs) {}
-    bool begin(); // Preparation only. The first service call starts changing the volume.
+    bool begin(); // Called after confirmation. Prepares the medium for the next f_mkfs step.
     void service();
     bool busy() const { return state_==State::Filesystem || state_==State::Directories || state_==State::Verify; }
     State state() const { return state_; }

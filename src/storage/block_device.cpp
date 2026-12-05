@@ -17,7 +17,15 @@ uint32_t bootSectorSize(const uint8_t* p) {
 }
 
 bool BlockDevice::initialize() {
-    cacheValid_ = dirty_ = false; // scratch_ reads the boot sector here.
+    cacheValid_ = dirty_ = failedFlush_ = protectedFormat_ = false;
+    visibleBytes_ = nor_.geometry().capacity;
+    blocked_ = !journal_.open(scratch_);
+    if (blocked_) return false;
+    if (journal_.active()) {
+        visibleBytes_ = BlockJournal::StockDiskBytes;
+        sectorSize_ = BlockJournal::BlockBytes;
+        return true;
+    }
     if (!nor_.read(0, scratch_, 512)) return false;
     if (uint32_t size = bootSectorSize(scratch_)) { sectorSize_ = size; return true; }
     // Preserve a valid existing MBR; inspect its partition using candidate LBA units.
@@ -35,7 +43,32 @@ bool BlockDevice::initialize() {
     sectorSize_ = 512;
     return true; // No formatting: expose the actual raw medium to the host.
 }
+bool BlockDevice::prepareFormat() {
+    if (owner_ != MediaOwner::Local || !sync()) return false;
+    if (!journal_.supported()) return true;
+    // The user already confirmed formatting. Invalidate the old journal before changing the BPB.
+    blocked_ = !journal_.prepareFormat();
+    if (blocked_) return false;
+    cacheValid_ = false;
+    visibleBytes_ = BlockJournal::StockDiskBytes;
+    sectorSize_ = BlockJournal::BlockBytes;
+    protectedFormat_ = true;
+    return true;
+}
+bool BlockDevice::completeFormat() {
+    if (!protectedFormat_) return sync();
+    if (owner_ != MediaOwner::Local || !sync() || !journal_.enable()) return false;
+    protectedFormat_ = false;
+    return true;
+}
 bool BlockDevice::writeBlock(uint32_t physical) {
+    if (journal_.active()) {
+        for (unsigned attempt = 0; attempt < 3; ++attempt) {
+            if (journal_.write(physical, scratch_)) return true;
+            Watchdog::progress();
+        }
+        return false;
+    }
     // A failure after the erase leaves the block blank: write the whole image again.
     bool written = false;
     for (unsigned attempt = 0; attempt < 3 && !written; ++attempt) {
@@ -49,11 +82,15 @@ bool BlockDevice::writeBlock(uint32_t physical) {
 }
 bool BlockDevice::flush() {
     if (!cacheValid_ || !dirty_) return true;
-    if (!writeBlock(cached_)) return false; // Still dirty: the next flush tries again.
-    dirty_ = false;
+    if (!writeBlock(cached_)) {
+        failedFlush_ = journal_.active();
+        return false;
+    }
+    dirty_ = failedFlush_ = false;
     return true;
 }
 bool BlockDevice::setOwner(MediaOwner owner) {
+    if (blocked_ && owner == MediaOwner::Host) return false;
     if (owner == owner_) return true;
     if (!flush()) return false; // The dirty block stays, and so does the owner.
     cacheValid_ = false; // The host reads and writes the NOR itself.
@@ -69,7 +106,7 @@ bool BlockDevice::service(uint32_t now, bool idle) {
 }
 
 bool BlockDevice::valid(uint32_t lba, uint32_t count, MediaOwner requester) const {
-    return requester == owner_ && lba <= sectorCount() && count <= sectorCount() - lba;
+    return !blocked_ && requester == owner_ && lba <= sectorCount() && count <= sectorCount() - lba;
 }
 bool BlockDevice::read(uint32_t lba, uint32_t count, uint8_t* data, MediaOwner requester) {
     if (!valid(lba, count, requester) || (!data && count)) return false;
@@ -77,7 +114,7 @@ bool BlockDevice::read(uint32_t lba, uint32_t count, uint8_t* data, MediaOwner r
 }
 bool BlockDevice::readBytes(uint32_t address, uint32_t bytes, uint8_t* data, MediaOwner requester) {
     const uint64_t capacity = uint64_t(sectorCount()) * sectorSize_;
-    if (requester != owner_ || (!data && bytes) || address > capacity || bytes > capacity - address) return false;
+    if (blocked_ || requester != owner_ || (!data && bytes) || address > capacity || bytes > capacity - address) return false;
     if (!bytes) return true;
     // A host read must not return data from an erase/program that has yet to finish successfully.
     if (requester == MediaOwner::Host && dirty_) return false;
@@ -93,10 +130,19 @@ bool BlockDevice::readBytes(uint32_t address, uint32_t bytes, uint8_t* data, Med
         const uint32_t from = address > cached_ ? address : cached_, to = address + bytes < cached_ + 4096 ? address + bytes : cached_ + 4096;
         std::memcpy(data + (from - address), scratch_ + (from - cached_), to - from);
     }
+    journal_.presentBootState(address, data, bytes);
     return true;
 }
 bool BlockDevice::write(uint32_t lba, uint32_t count, const uint8_t* data, MediaOwner requester) {
     if (!valid(lba, count, requester) || (!data && count)) return false;
+    // A committed record owns this exact cache image until its retry finishes.
+    if (failedFlush_ && count && !flush()) return false;
+    if (journal_.active() && lba == 0 && count) {
+        if (!flush() || !journal_.writeBoot(data)) return false;
+        ++lba;
+        --count;
+        data += sectorSize_;
+    }
     uint32_t address = lba * sectorSize_;
     uint32_t remaining = count * sectorSize_;
     while (remaining) {

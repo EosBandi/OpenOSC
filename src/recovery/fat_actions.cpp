@@ -5,7 +5,7 @@
 namespace openosc {
 void RecoveryController::checkFat() {
     Watchdog::expect(LongOperationMs);
-    if (!storageReady_) { message("FAT CHECK FAILED", nor_.error() ? nor_.error() : "NOR NOT AVAILABLE"); return; }
+    if (!storageReady_) { message("FAT CHECK FAILED", disk_.error() ? disk_.error() : "NOR NOT AVAILABLE"); return; }
     if (!fs_.unmount()) { message("FAT CHECK FAILED", "CANNOT FINISH FATFS WRITES"); return; }
     if (!fatCheck_.inspect()) { message("FAT CHECK FAILED", fatCheck_.error()); return; }
     state_ = State::FatReport;

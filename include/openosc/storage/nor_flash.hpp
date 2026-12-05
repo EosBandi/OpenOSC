@@ -15,7 +15,10 @@ class NorFlash {
 public:
     bool initialize();
     bool read(uint32_t address, void* data, size_t size);
-    bool writeSector(uint32_t address, const uint8_t* data);
+    bool writeSector(uint32_t address, const uint8_t* data, bool forceErase = false);
+    bool matches(uint32_t address, const uint8_t* data, uint32_t size, bool& identical);
+    bool eraseSector(uint32_t address);
+    bool programPage(uint32_t address, const uint8_t* data, uint16_t size);
     bool ready(uint32_t timeoutMs = 5000);
     bool restoreLegacyAddressing();
     const NorGeometry& geometry() const { return geometry_; }

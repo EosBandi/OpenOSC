@@ -11,11 +11,11 @@ bool Formatter::begin() {
     if (busy()) return false;
     error_=nullptr; result_=FR_OK;
     if (disk_.owner()!=MediaOwner::Local) return fail("USB STILL OWNS THE DISK",FR_NOT_READY);
+    if (!fs_.unmount() || !disk_.prepareFormat()) return fail("CANNOT PREPARE FAT VOLUME",FR_DISK_ERR);
     sectors_=disk_.sectorCount(); sectorBytes_=disk_.sectorSize();
     if (sectorBytes_<512 || sectorBytes_>4096 || (sectorBytes_&(sectorBytes_-1)) ||
         uint64_t(sectors_)*sectorBytes_<4*1024*1024ULL || uint64_t(sectors_)*sectorBytes_>0xffffffffULL)
         return fail("UNSUPPORTED DISK GEOMETRY",FR_INVALID_PARAMETER);
-    if (!fs_.unmount() || !disk_.sync()) return fail("CANNOT FINISH DISK OPERATIONS",FR_DISK_ERR);
     registerFatDevice(&disk_);
     state_=State::Filesystem;
     return true;
@@ -26,8 +26,9 @@ void Formatter::service() {
         fail("DISK OWNERSHIP OR GEOMETRY CHANGED",FR_NOT_READY); return;
     }
     if (state_==State::Filesystem) {
-        // Whole local medium as one superfloppy (no partition table: a previous one is replaced), two FAT
-        // copies on separate 4 KiB NOR erase blocks, with aligned clusters and data area. Clusters of 4 KiB first;
+        // Whole local medium as one superfloppy (no partition table: a previous one is replaced).
+        // Protected storage uses one FAT like the stock format: a journal cannot atomically update two copies.
+        // Older geometries retain two aligned copies. Clusters of 4 KiB first;
         // f_mkfs does not choose another size for a given one, so where its cluster count falls between
         // FAT12 and FAT16 after the metadata (16 MiB in 4096-byte sectors: 4096 estimated, 4085 left) it
         // refuses before writing anything (FR_MKFS_ABORTED) and the next erase-aligned size is tried.
@@ -35,7 +36,7 @@ void Formatter::service() {
         FRESULT result=FR_MKFS_ABORTED;
         for (const UINT cluster : ClusterBytes) {
             if (cluster<sectorBytes_) continue;
-            const MKFS_PARM parameters={FM_FAT|FM_FAT32|FM_SFD|FM_ALIGN_METADATA,2,EraseBytes/sectorBytes_,512,cluster};
+            const MKFS_PARM parameters={FM_FAT|FM_FAT32|FM_SFD|FM_ALIGN_METADATA,BYTE(disk_.formatFatCopies()),EraseBytes/sectorBytes_,512,cluster};
             result=f_mkfs("",&parameters,workspace,sizeof workspace);
             if (result!=FR_MKFS_ABORTED) break;
         }
@@ -53,7 +54,7 @@ void Formatter::service() {
         char label[12]{};
         const auto result=f_getlabel("",label,nullptr);
         if (result!=FR_OK || std::strcmp(label,VolumeLabel)) { fail("VOLUME LABEL VERIFY FAILED",result==FR_OK ? FR_INT_ERR : result); return; }
-        if (!fs_.refreshFree() || !fs_.freeBytes() || !disk_.sync()) { fail("VOLUME VERIFY OR SYNC FAILED",FR_DISK_ERR); return; }
+        if (!fs_.refreshFree() || !fs_.freeBytes() || !disk_.completeFormat()) { fail("VOLUME VERIFY OR SYNC FAILED",FR_DISK_ERR); return; }
         state_=State::Complete;
     }
 }

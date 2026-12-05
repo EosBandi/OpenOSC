@@ -6,6 +6,7 @@
 #include "openosc/decode/protocols/modbus.hpp"
 #include "openosc/decode/protocols/sbus.hpp"
 #include "openosc/decode/protocols/crsf.hpp"
+#include "openosc/decode/protocols/dshot.hpp"
 #include "openosc/decode/protocols/ws2812.hpp"
 #include "openosc/decode/protocols/ir.hpp"
 #include "openosc/decode/protocols/mdio.hpp"
@@ -118,7 +119,7 @@ void describe(const ResultSet &set, unsigned index, char *id, unsigned idSize, c
     if (e.flags & DecodeEvent::Continued) w.add("+");
     switch (e.kind) {
     case UartBreak: case DmxBreak: w.add("BREAK"); return;
-    case UartFragment: case I2cFragment: case LinFragment: case CanFragment: case DmxFragment: case OneWireFragment: case ModbusFragment: case Ws2812Fragment: case IrFragment: case MdioFragment: case MavlinkFragment: case SbusFragment: case CrsfFragment:
+    case UartFragment: case I2cFragment: case LinFragment: case CanFragment: case DmxFragment: case OneWireFragment: case ModbusFragment: case Ws2812Fragment: case IrFragment: case MdioFragment: case MavlinkFragment: case SbusFragment: case CrsfFragment: case DshotFragment:
         w.add("fragment");
         return;
     case OneWireTransaction: // The ROM command, then the bytes after it.
@@ -155,6 +156,24 @@ void describe(const ResultSet &set, unsigned index, char *id, unsigned idSize, c
         if (name) w.add(payload(e) ? "%s " : "%s", name);
         else if (payload(e)) w.add("t%02X ", t);
         break;
+    }
+    case DshotFrame: { // The throttle (disarm/command/percent) and a telemetry-request marker.
+        const unsigned thr = DshotDecoder::throttle(e);
+        std::snprintf(id, idSize, "%u", thr);
+        if (thr == 0) w.add("disarm");
+        else if (thr < 48) w.add("cmd %u", thr);
+        else w.add("%u (%u%%)", thr, (thr - 48) * 100u / 1999u);
+        if (DshotDecoder::telemetry(e)) w.add(" TLM");
+        return;
+    }
+    case DshotTelemetry: { // The decoded eRPM (or a stopped / undecodable reply).
+        if (e.flags & CheckFailed) { w.add("bad reply"); return; }
+        if (DshotDecoder::stopped(e)) { std::snprintf(id, idSize, "0"); w.add("stopped"); return; }
+        const uint32_t p = DshotDecoder::periodMicros(e);
+        const unsigned long erpm = p ? 60000000UL / p : 0;
+        std::snprintf(id, idSize, "%lu", erpm);
+        w.add("%lu eRPM  %lu us", erpm, static_cast<unsigned long>(p));
+        return;
     }
     case Ws2812Pixel: std::snprintf(id, idSize, "%u", Ws2812Decoder::led(e)); break; // The LED number, then green, red, blue.
     case IrNecRepeat: w.add("repeat"); return;
@@ -210,6 +229,9 @@ const char *kindName(uint8_t kind) {
     case SbusFragment: return "SBUS fragment";
     case CrsfFrame: return "CRSF frame";
     case CrsfFragment: return "CRSF fragment";
+    case DshotFrame: return "DShot frame";
+    case DshotFragment: return "DShot fragment";
+    case DshotTelemetry: return "DShot telemetry";
     default: return "event";
     }
 }
@@ -426,6 +448,23 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
             }
             return;
         }
+        case 15: {
+            if (e.kind == DshotFragment) { w.add("incomplete frame (fewer than 16 bits)"); return; }
+            if (e.kind == DshotTelemetry) { // Bidirectional eRPM reply.
+                if (e.flags & CheckFailed) { w.add("reply not decoded  SIG CH%u", set.channel + 1u); return; }
+                if (DshotDecoder::stopped(e)) { w.add("motor stopped  SIG CH%u", set.channel + 1u); return; }
+                const uint32_t p = DshotDecoder::periodMicros(e);
+                w.add("eRPM %lu  period %lu us  SIG CH%u", p ? 60000000UL / p : 0UL,
+                      static_cast<unsigned long>(p), set.channel + 1u);
+                return;
+            }
+            char r[24] = "?";
+            if (set.samplesPerSecond.valid() && DshotDecoder::period(e))
+                TableText::quantity(set.samplesPerSecond.value() / double(DshotDecoder::period(e)), "bit/s", r, sizeof r);
+            w.add("CRC %s  %s%s  %sSIG CH%u", (e.flags & CheckFailed) ? "bad" : "ok", r,
+                  DshotDecoder::telemetry(e) ? " TLM req" : "", s.uart.inverted ? "bidir " : "", set.channel + 1u);
+            return;
+        }
         default: return;
         }
     }
@@ -554,7 +593,7 @@ void TableText::header(const ResultSet *set, const Unit &unit, Line &out) {
 const char *TableText::code(const DecodeEvent &e) {
     const unsigned protocol = protocolOf(e.kind);
     if (e.flags & StuffError) return "STF";
-    if (e.flags & CheckFailed) return protocol == 5 || e.kind == OneWireTransaction || e.kind == ModbusFrame || e.kind == MavlinkFrame || e.kind == CrsfFrame ? "CRC" : protocol == 6 ? "LEN" : "CHK";
+    if (e.flags & CheckFailed) return protocol == 5 || e.kind == OneWireTransaction || e.kind == ModbusFrame || e.kind == MavlinkFrame || e.kind == CrsfFrame || e.kind == DshotFrame || e.kind == DshotTelemetry ? "CRC" : protocol == 6 ? "LEN" : "CHK";
     if (e.flags & ParityError) return "PE";
     if (e.flags & Framing) return protocol == 1 || protocol == 4 || protocol == 6 || protocol == 12 || protocol == 13 || protocol == 14 || e.kind == ModbusFrame ? "FE" : "FRM";
     if (e.flags & SyncError) return protocol == 6 || protocol == 7 || protocol == 8 || protocol == 9 || protocol == 10 ? "TIM" : "SYN";
@@ -635,7 +674,7 @@ void TableText::label(const ResultSet &set, unsigned index, char *out, unsigned 
     else { // The first element, or the whole data word ("fragment" fits as "fragme~": shown as "..").
         if (char *space = std::strchr(data, ' ')) *space = 0;
         std::snprintf(out, capacity, "%s", e.kind == UartFragment || e.kind == I2cFragment || e.kind == LinFragment ||
-                                               e.kind == CanFragment || e.kind == DmxFragment || e.kind == OneWireFragment || e.kind == ModbusFragment || e.kind == Ws2812Fragment || e.kind == IrFragment || e.kind == MdioFragment || e.kind == MavlinkFragment || e.kind == SbusFragment || e.kind == CrsfFragment ? ".." : data);
+                                               e.kind == CanFragment || e.kind == DmxFragment || e.kind == OneWireFragment || e.kind == ModbusFragment || e.kind == Ws2812Fragment || e.kind == IrFragment || e.kind == MdioFragment || e.kind == MavlinkFragment || e.kind == SbusFragment || e.kind == CrsfFragment || e.kind == DshotFragment ? ".." : data);
     }
 }
 void TableText::row(const ResultSet &set, unsigned index, const Unit &unit, bool selected, Line &out) {

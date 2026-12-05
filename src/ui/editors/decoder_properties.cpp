@@ -72,6 +72,7 @@ const char *lineRole(Protocol p, bool first, const decoding::Settings &s) { // T
     case Protocol::OneWire: return "DQ";
     case Protocol::Ws2812: return "DIN";
     case Protocol::Ir: return "IR";
+    case Protocol::Dshot: return "SIG";
     case Protocol::Mdio: return (s.channel == 0) == first ? "MDC" : "MDIO";
     case Protocol::I2c: return (s.i2c.sdaChannel == 0) == first ? "SDA" : "SCL";
     case Protocol::Spi: return (s.spi.clockChannel == 0) == first ? "SCLK" : tr(TextId::DecoderDataLine);
@@ -105,6 +106,7 @@ void DecoderProperties::layout() {
     case Protocol::Mavlink: for (R r : {R::Line, R::UartBaud, R::IdleLevel}) add(r); break; // 8N1, LSB first.
     case Protocol::Sbus: for (R r : {R::Line, R::IdleLevel}) add(r); break; // 100 kBd 8E2; the toggle picks the polarity.
     case Protocol::Crsf: for (R r : {R::Line, R::IdleLevel}) add(r); break; // 420 kBd 8N1; idle high by default.
+    case Protocol::Dshot: for (R r : {R::Line, R::IdleLevel}) add(r); break; // Auto bit rate; IdleLevel picks bidirectional.
     case Protocol::Can: for (R r : {R::CanSource, R::CanBitrate, R::SamplePoint, R::DataBitrate, R::DataSamplePoint}) add(r); break;
     case Protocol::Rs485: case Protocol::Dmx512: case Protocol::Modbus:
         add(R::Rs485Source);
@@ -301,6 +303,7 @@ void DecoderProperties::optionName(unsigned i, unsigned index, char *output, siz
     case R::BitOrder: case R::SpiOrder: text(index ? T::DecoderMsbFirst : T::DecoderLsbFirst); break;
     case R::IdleLevel: // SBUS defaults to inverted (idle low, standard) at index 0; index 1 is a non-inverted tap.
         if (settings_.protocol == Protocol::Sbus) text(index ? T::DecoderNormalIdleHigh : T::DecoderInvertedIdleLow);
+        else if (settings_.protocol == Protocol::Dshot) std::snprintf(output, capacity, "%s", index ? "Bidirectional" : "Normal");
         else text(index ? T::DecoderIdleInverted : T::LevelHigh);
         break;
     case R::SpiMode: std::snprintf(output, capacity, "%s", index < 4 ? modes[index] : ""); break;

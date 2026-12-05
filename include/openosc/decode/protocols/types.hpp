@@ -40,6 +40,9 @@ enum Kind : uint8_t {
     SbusFragment = 0xD1, // Bytes before the record's first 0x0F start byte, or a bad frame's resync (Cut).
     CrsfFrame = 0xE0,    // address .. CRC: type and address (field), the payload bytes; CRC-8/DVB-S2 checked.
     CrsfFragment = 0xE1, // Bytes before the record's first address byte, or a bad frame's resync (Cut).
+    DshotFrame = 0xF0,   // 16 bits: throttle, telemetry request and 4-bit CRC (field); the bit period (aux).
+    DshotFragment = 0xF1, // An incomplete run of fewer than 16 bits before an idle gap (Cut).
+    DshotTelemetry = 0xF2, // Bidirectional DShot eRPM reply: the 12-bit value (field), the period in us (aux).
 };
 constexpr unsigned protocolOf(uint8_t kind) { return kind >> 4; }
 // DecodeEvent::flags above the base ones (Open 0, Cut 1, Continued 2, Glitch 3). One bit may name a

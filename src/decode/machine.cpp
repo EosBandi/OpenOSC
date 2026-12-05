@@ -79,6 +79,11 @@ bool ProtocolMachine::configure(const Settings &s, const scope::FrameMetadata &m
         o.inverted = s.uart.inverted;
         return emplace<CrsfDecoder>().configure(o, fs);
     }
+    case Protocol::Dshot: { // The bit rate is auto-detected; the IdleLevel row selects bidirectional (idle high).
+        DshotOptions o;
+        o.bidirectional = s.uart.inverted;
+        return emplace<DshotDecoder>().configure(o, fs);
+    }
     default: decoder_ = nullptr; return false;
     }
 }
@@ -99,6 +104,7 @@ uint32_t ProtocolMachine::dropped() const {
     case Protocol::Mavlink: return as<MavlinkDecoder>().dropped();
     case Protocol::Sbus: return as<SbusDecoder>().dropped();
     case Protocol::Crsf: return as<CrsfDecoder>().dropped();
+    case Protocol::Dshot: return as<DshotDecoder>().dropped();
     case Protocol::I2c: return as<I2cDecoder>().dropped();
     case Protocol::Spi: return as<SpiDecoder>().dropped();
     case Protocol::Lin: return as<LinDecoder>().dropped();

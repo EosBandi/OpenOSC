@@ -117,8 +117,12 @@ void DshotDecoder::emitFrame(ResultSet &result) {
     const uint32_t t = frameT_ ? frameT_ : tPeriod_;
     const uint32_t threshold = (t * 9u) / 16u;
     uint16_t frame = 0;
-    for (unsigned i = 0; i < BitsPerFrame; ++i)
-        frame = uint16_t(frame << 1 | (highTimes_[i] >= threshold ? 1u : 0u));
+    bool ambiguous = false; // A real DShot bit sits near 0.375 T (0) or 0.75 T (1); a width in the middle
+    for (unsigned i = 0; i < BitsPerFrame; ++i) { // band (0.4375..0.6875 T) is not a valid code (e.g. a 50 % square wave).
+        const uint32_t h = highTimes_[i];
+        if (h * 16u > t * 7u && h * 16u < t * 11u) ambiguous = true;
+        frame = uint16_t(frame << 1 | (h >= threshold ? 1u : 0u));
+    }
     const unsigned throttle = (frame >> 5) & 0x7FFu;
     const unsigned telem = (frame >> 4) & 1u;
     const unsigned crcRecv = frame & 0x0Fu;
@@ -134,6 +138,7 @@ void DshotDecoder::emitFrame(ResultSet &result) {
     uint16_t flags = 0;
     if (crcRecv != crcCalc) flags |= CheckFailed;
     if (t < MinBitPoints) flags |= FsLow;
+    if (ambiguous) flags |= Ambiguous; // Pulse widths unlike DShot's codes: the capture may not be DShot.
     h.flags = flags;
     writer_.block(result, h, nullptr, 0, nullptr, 0);
     bits_ = 0;
@@ -154,36 +159,32 @@ unsigned DshotDecoder::replyLevelAt(uint32_t t) const { // Idle-low effective st
     for (unsigned i = 0; i < replyCount_; ++i) n += replyEdges_[i] <= t;
     return n & 1u;
 }
-bool DshotDecoder::verifyReply(unsigned v12, uint32_t origin, uint32_t period) const {
+bool DshotDecoder::verifyReply(unsigned v12, int64_t origin, uint32_t period) const {
+    // The reply begins with the idle->active edge, so bit cell 0 starts at that first edge (origin). Build
+    // the full level sequence idle, 21 samples (cell 0 differs from idle), idle and match its edges.
     const uint32_t gcr = gcrOf(v12);
-    uint8_t s[21];
-    s[0] = 0; // Seed; the reply idles low on the effective stream.
-    for (int i = 0; i < 20; ++i) s[i + 1] = uint8_t(s[i] ^ ((gcr >> (19 - i)) & 1u));
-    unsigned expected = 0, matched = 0;
-    const int64_t lo = int64_t(origin) - period, hi = int64_t(origin) + int64_t(period) * 21;
-    for (int k = 1; k < 21; ++k) {
-        if (s[k] == s[k - 1]) continue;
+    uint8_t lvl[23];
+    lvl[0] = 0; lvl[22] = 0; lvl[1] = 1; // Idle, then the first sample (active), ... , idle.
+    for (int i = 0; i < 20; ++i) lvl[i + 2] = uint8_t(lvl[i + 1] ^ ((gcr >> (19 - i)) & 1u));
+    unsigned expected = 0;
+    for (int j = 0; j < 22; ++j) { // An edge at origin + j*period wherever the level changes.
+        if (lvl[j] == lvl[j + 1]) continue;
+        const int64_t at = origin + int64_t(period) * j;
+        if (expected >= replyCount_) return false;
+        const int64_t e = int64_t(replyEdges_[expected]);
+        const int64_t d = e > at ? e - at : at - e;
+        if (d * 100 > int64_t(period) * 45) return false;
         ++expected;
-        const int64_t at = int64_t(origin) + int64_t(period) * k;
-        for (unsigned i = 0; i < replyCount_; ++i) {
-            const int64_t e = int64_t(replyEdges_[i]);
-            if (e <= lo || e >= hi) continue;
-            const int64_t d = e > at ? e - at : at - e;
-            if (d * 100 <= int64_t(period) * 45) { ++matched; break; }
-        }
     }
-    unsigned observed = 0;
-    for (unsigned i = 0; i < replyCount_; ++i)
-        if (int64_t(replyEdges_[i]) > lo && int64_t(replyEdges_[i]) < hi) ++observed;
-    return expected == matched && observed == expected;
+    return expected == replyCount_; // Every observed edge accounted for, in order.
 }
-bool DshotDecoder::tryReply(uint32_t period, unsigned lead, unsigned &v12Out, uint32_t &periodOut) {
+bool DshotDecoder::tryReply(uint32_t period, unsigned &v12Out, uint32_t &periodOut) {
     if (period < 2) return false;
-    const int64_t origin = int64_t(replyEdges_[0]) - int64_t(period) * (lead + 1);
+    const int64_t origin = int64_t(replyEdges_[0]); // Cell 0 starts at the first (idle->active) edge.
     uint32_t v = 0;
     for (int k = 0; k < 21; ++k) {
         const int64_t t = origin + int64_t(period) * k + period / 2;
-        v = (v << 1) | (t < 0 ? 0u : replyLevelAt(uint32_t(t)));
+        v = (v << 1) | replyLevelAt(uint32_t(t));
     }
     const uint32_t gcr = (v ^ (v >> 1)) & 0xFFFFFu;
     uint16_t d16 = 0;
@@ -196,7 +197,7 @@ bool DshotDecoder::tryReply(uint32_t period, unsigned lead, unsigned &v12Out, ui
     csum = uint16_t(csum ^ (csum >> 4));
     if ((csum & 0x0Fu) != 0x0Fu) return false;
     const unsigned v12 = d16 >> 4;
-    if (origin < 0 || !verifyReply(v12, uint32_t(origin), period)) return false;
+    if (!verifyReply(v12, origin, period)) return false;
     v12Out = v12;
     periodOut = v12 == 0x0FFFu ? 0u : (uint32_t(v12 & 0x1FFu) << (v12 >> 9)); // 0x0FFF: motor stopped.
     return true;
@@ -214,16 +215,18 @@ void DshotDecoder::decodeReply(ResultSet &result) {
         }
         const uint32_t span = replyEdges_[replyCount_ - 1] - replyEdges_[0];
         cands[nc++] = minGap;
-        for (unsigned div = 17; div <= 19; ++div) cands[nc++] = (span + div / 2) / div;
+        for (unsigned div = 18; div <= 20; ++div) cands[nc++] = (span + div / 2) / div;
         if (cmdPeriod_) cands[nc++] = (cmdPeriod_ * 4u + 2u) / 5u;
-        for (unsigned ci = 0; ci < nc; ++ci)
-            for (unsigned lead = 0; lead < 2; ++lead) {
-                unsigned v12; uint32_t periodUs;
-                if (tryReply(cands[ci], lead, v12, periodUs)) {
-                    emitTelemetry(first, last, v12, periodUs, v12 == 0x0FFFu ? uint16_t(Note) : uint16_t(0), result);
-                    return;
-                }
+        for (unsigned ci = 0; ci < nc; ++ci) {
+            unsigned v12; uint32_t periodUs;
+            if (tryReply(cands[ci], v12, periodUs)) {
+                uint16_t flags = 0;
+                if (v12 == 0x0FFFu) flags |= Note;        // Motor stopped.
+                if (cands[ci] < MinBitPoints) flags |= FsLow; // Too few points a bit to trust the codes.
+                emitTelemetry(first, last, v12, periodUs, flags, result);
+                return;
             }
+        }
     }
     emitTelemetry(first, last, 0, 0, CheckFailed, result); // The reply could not be decoded.
 }

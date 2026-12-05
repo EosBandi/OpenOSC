@@ -40,9 +40,9 @@ struct Line {
     void idle(uint32_t points = 120) { hold(0, points); }
     void bit(int one) { const uint32_t high = one ? (3 * T) / 4 : (3 * T) / 8; hold(1, high); hold(0, T - high); }
     void frame(uint16_t f) { for (int i = 15; i >= 0; --i) bit((f >> i) & 1); }
-    void reply(unsigned v12, uint32_t Tr) { // 21 GCR samples, seed 0, each Tr points.
+    void reply(unsigned v12, uint32_t Tr) { // 21 GCR samples; the first sample is active (idle->active edge).
         const uint32_t g = gcr20(v12);
-        int s = 0;
+        int s = 1; // Effective-stream seed: on a real idle-high wire the reply begins by pulling active.
         hold(s, Tr);
         for (int i = 19; i >= 0; --i) { s ^= (g >> i) & 1; hold(s, Tr); }
     }

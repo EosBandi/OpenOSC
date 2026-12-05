@@ -69,9 +69,9 @@ private:
     void emitFragment(uint32_t last, ResultSet &result);
     void emitTelemetry(uint32_t first, uint32_t last, unsigned v12, uint32_t periodUs, uint16_t flags, ResultSet &result);
     void decodeReply(ResultSet &result);           // Decode the collected GCR reply, or flag it bad.
-    bool tryReply(uint32_t period, unsigned lead, unsigned &v12Out, uint32_t &periodOut); // One (period, lead) attempt.
+    bool tryReply(uint32_t period, unsigned &v12Out, uint32_t &periodOut); // One bit-period attempt.
     unsigned replyLevelAt(uint32_t t) const;        // The effective level (idle 0) at time t from the reply edges.
-    bool verifyReply(unsigned v12, uint32_t origin, uint32_t period) const; // Re-encode and match the edges.
+    bool verifyReply(unsigned v12, int64_t origin, uint32_t period) const; // Re-encode and match the edges.
     EventWriter writer_;
     uint32_t riseIndex_ = 0, frameFirst_ = 0, lastFall_ = 0, frameT_ = 0, tPeriod_ = 0;
     uint32_t highTimes_[BitsPerFrame]{};

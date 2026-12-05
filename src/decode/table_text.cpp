@@ -1,6 +1,7 @@
 #include "openosc/decode/table_text.hpp"
 #include "openosc/decode/protocols/can_fd_view.hpp"
 #include "openosc/decode/protocols/dmx.hpp"
+#include "openosc/decode/protocols/mavlink.hpp"
 #include "openosc/decode/protocols/onewire.hpp"
 #include "openosc/decode/protocols/modbus.hpp"
 #include "openosc/decode/protocols/ws2812.hpp"
@@ -115,13 +116,21 @@ void describe(const ResultSet &set, unsigned index, char *id, unsigned idSize, c
     if (e.flags & DecodeEvent::Continued) w.add("+");
     switch (e.kind) {
     case UartBreak: case DmxBreak: w.add("BREAK"); return;
-    case UartFragment: case I2cFragment: case LinFragment: case CanFragment: case DmxFragment: case OneWireFragment: case ModbusFragment: case Ws2812Fragment: case IrFragment: case MdioFragment:
+    case UartFragment: case I2cFragment: case LinFragment: case CanFragment: case DmxFragment: case OneWireFragment: case ModbusFragment: case Ws2812Fragment: case IrFragment: case MdioFragment: case MavlinkFragment:
         w.add("fragment");
         return;
     case OneWireTransaction: // The ROM command, then the bytes after it.
         if (OneWireDecoder::hasCommand(e)) std::snprintf(id, idSize, "%02X", OneWireDecoder::command(e));
         break;
     case ModbusFrame: std::snprintf(id, idSize, "%02X", ModbusDecoder::address(e)); break; // The address, then the PDU.
+    case MavlinkFrame: { // The message name (or its ID), then the payload bytes.
+        const uint32_t msg = MavlinkDecoder::messageId(e);
+        std::snprintf(id, idSize, "%lu", static_cast<unsigned long>(msg));
+        const char *name = MavlinkDecoder::messageName(msg);
+        if (name) w.add(payload(e) ? "%s " : "%s", name);
+        else if (payload(e)) w.add("msg%lu ", static_cast<unsigned long>(msg));
+        break;
+    }
     case Ws2812Pixel: std::snprintf(id, idSize, "%u", Ws2812Decoder::led(e)); break; // The LED number, then green, red, blue.
     case IrNecRepeat: w.add("repeat"); return;
     case IrNecFrame:
@@ -170,6 +179,8 @@ const char *kindName(uint8_t kind) {
     case IrFragment: return "IR fragment";
     case MdioFrame: return "MDIO frame";
     case MdioFragment: return "MDIO fragment";
+    case MavlinkFrame: return "MAVLink frame";
+    case MavlinkFragment: return "MAVLink fragment";
     default: return "event";
     }
 }
@@ -354,6 +365,15 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
                   direction == 'R' ? "read" : direction == 'W' ? "write" : "op?", set.channel + 1u);
             return;
         }
+        case 12: {
+            if (e.kind == MavlinkFragment) { w.add("before the first frame start"); return; }
+            const uint32_t msg = MavlinkDecoder::messageId(e);
+            w.add("v%u sys %u comp %u seq %u", MavlinkDecoder::v2(e) ? 2u : 1u, MavlinkDecoder::sysId(e),
+                  MavlinkDecoder::compId(e), MavlinkDecoder::sequence(e));
+            if (const char *name = MavlinkDecoder::messageName(msg)) w.add(" %s", name);
+            else w.add(" msg %lu", static_cast<unsigned long>(msg));
+            return;
+        }
         default: return;
         }
     }
@@ -411,6 +431,13 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
         w.add("chk rx %02X calc %02X %s%s", unsigned(e.aux & 0xFF), unsigned(e.aux >> 8 & 0xFF),
               (e.aux >> 16 & 1) ? "enhanced" : "classic", (e.aux >> 17 & 1) ? " len table" : " len ?");
         return;
+    case 12:
+        if (e.kind == MavlinkFragment) return;
+        if (MavlinkDecoder::crcChecked(e)) w.add("CRC %s", (e.flags & CheckFailed) ? "bad" : "ok");
+        else w.add("CRC not checked");
+        if (MavlinkDecoder::isSigned(e)) w.add(" signed");
+        w.add("  %lu bd 8N1 RX CH%u", static_cast<unsigned long>(s.uart.baud), set.channel + 1u);
+        return;
     default: return;
     }
 }
@@ -465,9 +492,9 @@ void TableText::header(const ResultSet *set, const Unit &unit, Line &out) {
 const char *TableText::code(const DecodeEvent &e) {
     const unsigned protocol = protocolOf(e.kind);
     if (e.flags & StuffError) return "STF";
-    if (e.flags & CheckFailed) return protocol == 5 || e.kind == OneWireTransaction || e.kind == ModbusFrame ? "CRC" : protocol == 6 ? "LEN" : "CHK";
+    if (e.flags & CheckFailed) return protocol == 5 || e.kind == OneWireTransaction || e.kind == ModbusFrame || e.kind == MavlinkFrame ? "CRC" : protocol == 6 ? "LEN" : "CHK";
     if (e.flags & ParityError) return "PE";
-    if (e.flags & Framing) return protocol == 1 || protocol == 4 || protocol == 6 || e.kind == ModbusFrame ? "FE" : "FRM";
+    if (e.flags & Framing) return protocol == 1 || protocol == 4 || protocol == 6 || protocol == 12 || e.kind == ModbusFrame ? "FE" : "FRM";
     if (e.flags & SyncError) return protocol == 6 || protocol == 7 || protocol == 8 || protocol == 9 || protocol == 10 ? "TIM" : "SYN";
     if (e.flags & NoAck) return protocol == 5 ? "ACK" : "NAK";
     if (e.kind == UartBreak || e.kind == DmxBreak) return "BRK";
@@ -521,6 +548,11 @@ void TableText::label(const ResultSet &set, unsigned index, char *out, unsigned 
     } else if (e.kind == LinFrame && hasId) std::snprintf(out, capacity, "ID%s", id);
     else if (e.kind == DmxPacket) std::snprintf(out, capacity, "SC%s %u", id, DmxDecoder::slots(set, index));
     else if (e.kind == ModbusFrame && payload(e)) std::snprintf(out, capacity, "%s F%02X", id, element(set, e, 0));
+    else if (e.kind == MavlinkFrame) {
+        const uint32_t msg = MavlinkDecoder::messageId(e);
+        if (const char *name = MavlinkDecoder::messageName(msg)) std::snprintf(out, capacity, "%s", name);
+        else std::snprintf(out, capacity, "msg%lu", static_cast<unsigned long>(msg));
+    }
     else if (e.kind == IrNecFrame && e.count >= 3) std::snprintf(out, capacity, "%s:%02X", id, element(set, e, 2)); // Address:command.
     else if (e.kind == IrNecRepeat) std::snprintf(out, capacity, "RPT");
     else if (e.kind == MdioFrame && MdioDecoder::bits(e) == MdioDecoder::FrameBits)
@@ -529,7 +561,7 @@ void TableText::label(const ResultSet &set, unsigned index, char *out, unsigned 
     else { // The first element, or the whole data word ("fragment" fits as "fragme~": shown as "..").
         if (char *space = std::strchr(data, ' ')) *space = 0;
         std::snprintf(out, capacity, "%s", e.kind == UartFragment || e.kind == I2cFragment || e.kind == LinFragment ||
-                                               e.kind == CanFragment || e.kind == DmxFragment || e.kind == OneWireFragment || e.kind == ModbusFragment || e.kind == Ws2812Fragment || e.kind == IrFragment || e.kind == MdioFragment ? ".." : data);
+                                               e.kind == CanFragment || e.kind == DmxFragment || e.kind == OneWireFragment || e.kind == ModbusFragment || e.kind == Ws2812Fragment || e.kind == IrFragment || e.kind == MdioFragment || e.kind == MavlinkFragment ? ".." : data);
     }
 }
 void TableText::row(const ResultSet &set, unsigned index, const Unit &unit, bool selected, Line &out) {

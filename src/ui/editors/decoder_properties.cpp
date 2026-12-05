@@ -102,6 +102,7 @@ void DecoderProperties::layout() {
     case Protocol::Ws2812: add(R::Line); break;
     case Protocol::Ir: add(R::Line); break;
     case Protocol::Mdio: add(R::Line); break; // MDC's channel; MDIO on the other.
+    case Protocol::Mavlink: for (R r : {R::Line, R::UartBaud, R::IdleLevel}) add(r); break; // 8N1, LSB first.
     case Protocol::Can: for (R r : {R::CanSource, R::CanBitrate, R::SamplePoint, R::DataBitrate, R::DataSamplePoint}) add(r); break;
     case Protocol::Rs485: case Protocol::Dmx512: case Protocol::Modbus:
         add(R::Rs485Source);

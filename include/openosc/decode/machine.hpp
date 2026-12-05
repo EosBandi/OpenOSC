@@ -4,6 +4,7 @@
 #include "openosc/decode/protocols/i2c.hpp"
 #include "openosc/decode/protocols/ir.hpp"
 #include "openosc/decode/protocols/lin.hpp"
+#include "openosc/decode/protocols/mavlink.hpp"
 #include "openosc/decode/protocols/onewire.hpp"
 #include "openosc/decode/protocols/modbus.hpp"
 #include "openosc/decode/protocols/mdio.hpp"
@@ -58,6 +59,7 @@ private:
         protocols::Ws2812Decoder ws2812;
         protocols::IrDecoder ir;
         protocols::MdioDecoder mdio;
+        protocols::MavlinkDecoder mavlink;
         Storage() {}
     };
     alignas(Storage) unsigned char storage_[sizeof(Storage)];

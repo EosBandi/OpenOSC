@@ -283,6 +283,7 @@ private:
     void followNextCapture(); // A held record is shown at the next capture's time/div and V/div (issues #7, #93).
     void moveTrace(uint32_t keys, uint32_t now, bool fine);
     bool scopeAdjustmentsEnabled() const;
+    void dismissDisabledAdjustment(); // The pop-up on screen goes once its screen's Adjustment pop-ups are off.
     bool scopeAdjustment(const char *title, double value, const char *unit, uint32_t now,
                          const char *suffix = "", unsigned channel = 2);
     bool scopeChannelAdjustment(unsigned channel, const char *title, const char *value, uint32_t now, bool editor = false);

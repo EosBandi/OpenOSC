@@ -99,12 +99,13 @@ MeterFunctionPopup::Mode ApplicationController::meterMode() const {
     if (!latest.sequence) return {};
     return {meter.thermocouple() ? dmm::Function::Temperature : dmm::Functions::identify(latest), dmm::Functions::vfc(latest)};
 }
-// An F1-F4 command: accepted, it waits for the function the DMM reports (GitHub #395), with Adjustment pop-ups on.
+// An F1-F4 command: accepted, it waits for the function the DMM reports (GitHub #395), with the DMM's Adjustment
+// pop-ups on (GitHub #418).
 // A press in a burst keeps the pop-up the earlier presses armed (meterCommand cancels it for every other command).
 bool ApplicationController::meterFunctionChosen(bool accepted, MeterFunctionPopup::Mode origin, uint32_t now) {
     const auto burst = meterFunctionPopup_;
     if (!meterCommand(accepted)) return false;
-    if (!prefs_.scopeAdjustmentPopups) return true;
+    if (!prefs_.meterAdjustmentPopups) return true;
     meterFunctionPopup_ = burst;
     if (!burst.armed()) { meterPopupRestarts_ = data_.dmmRestarts(); meterPopupReselects_ = data_.dmmReselects(); }
     meterFunctionPopup_.arm(origin, data_.meter().latest().sequence, now);
@@ -115,7 +116,7 @@ bool ApplicationController::meterFunctionChosen(bool accepted, MeterFunctionPopu
 // was reselected; otherwise it is shown when the DMM settles on another function.
 void ApplicationController::serviceMeterFunctionPopup(uint32_t now) {
     if (!meterFunctionPopup_.armed()) return;
-    if (!meterRangeContext() || !prefs_.scopeAdjustmentPopups || !data_.meterEnabled() ||
+    if (!meterRangeContext() || !prefs_.meterAdjustmentPopups || !data_.meterEnabled() ||
         shutdown_ != Shutdown::None || recoveryPending_ ||
         data_.dmmRestarts() != meterPopupRestarts_ || data_.dmmReselects() != meterPopupReselects_) {
         meterFunctionPopup_.cancel();

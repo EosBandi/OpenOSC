@@ -11,6 +11,11 @@ namespace openosc {
 bool ApplicationController::scopeAdjustmentsEnabled() const {
     return prefs_.scopeAdjustmentPopups && scopeScreen();
 }
+// A pop-up belongs to the screen in front (a screen change dismisses it): only that screen's choice matters.
+void ApplicationController::dismissDisabledAdjustment() {
+    const bool enabled = state_.mode == MeasurementMode::Multimeter ? prefs_.meterAdjustmentPopups : prefs_.scopeAdjustmentPopups;
+    if (!enabled) view_.dismissAdjustment();
+}
 
 [[gnu::noinline]] bool ApplicationController::scopeAdjustment(const char *title, double value, const char *unit, uint32_t now,
                                             const char *suffix, unsigned channel) {

@@ -58,6 +58,8 @@ constexpr Setting Settings[] = {
     {"display.swap_channels", Kind::Bool, 0, nullptr, nullptr, [](P &t, const P &f) { t.swapChannels = f.swapChannels; }, nullptr},
     {"display.scope_adjustment_popups", Kind::Bool, 0, "false", nullptr,
      [](P &t, const P &f) { t.scopeAdjustmentPopups = f.scopeAdjustmentPopups; }, nullptr},
+    {"display.dmm_adjustment_popups", Kind::Bool, 0, "false", nullptr, // Written whenever either screen's is on.
+     [](P &t, const P &f) { t.meterAdjustmentPopups = f.meterAdjustmentPopups; }, nullptr},
     {"scope.keys.auto", Kind::Name, 0, nullptr, nullptr, [](P &t, const P &f) { t.scope.keys.automatic = f.scope.keys.automatic; },
      [](P &v, unsigned i) { return indexed(v.scope.keys.automatic, i, unsigned(ScopeKeys::Auto::Count)); }},
     {"scope.keys.keep_offset", Kind::Bool, 0, "false", nullptr,

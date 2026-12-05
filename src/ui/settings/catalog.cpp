@@ -24,7 +24,7 @@ constexpr SettingsEntry display[] = {
     {TextId::SettingsPanDirection, Action::PanDirection},
     {TextId::SettingsLeftKeyInMenus, Action::MenuLeftKey},
     {TextId::SettingsSwapCh1Ch2, Action::SwapChannels}, // The Scope view's channel labels, colours and slots (plot::ChannelView).
-    {TextId::SettingsAdjustmentPopups, Action::ScopeAdjustmentPopups}, // Scope and DMM pop-ups (GitHub #395).
+    {TextId::SettingsAdjustmentPopups, Action::AdjustmentPopups}, // Scope and DMM pop-ups (GitHub #395, #418).
     {TextId::SettingsScopeShortcuts, Action::None, Page::ScopeKeys},
     {TextId::SettingsGeneratorLayout, Action::GeneratorLayout},
     {TextId::SettingsTooltips, Action::None, Page::Tooltips},

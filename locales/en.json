@@ -153,7 +153,7 @@
         "settings_pan_direction": "Pan direction",
         "settings_left_key_in_menus": "Left key in menus",
         "settings_swap_ch1_ch2": "Swap CH1/CH2",
-        "settings_adjustment_popups": {"full": "Adjustment pop-ups", "note": "Settings > Display switch (Off/On): a short pop-up with the new scope value, scope mode, or multimeter function"},
+        "settings_adjustment_popups": {"full": "Adjustment pop-ups", "note": "Settings > Display choice (Off, DMM, Scope, Both: the wake_* texts): a short pop-up with the new scope value, scope mode, or multimeter function"},
         "settings_scope_shortcuts": "Scope shortcuts",
         "settings_generator_layout": "Generator layout",
         "settings_tooltips": "Tooltips",

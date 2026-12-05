@@ -135,6 +135,13 @@ void test_every_settings_page_in_every_language() {
         ui::SettingsMenu settings;
         settings.open();
         walk(settings, prefs, palette, 0);
+        for (unsigned option = 1; option < 4; ++option) { // Adjustment pop-ups' other values: DMM, Scope, Both (GitHub #418).
+            Preferences chosen = prefs;
+            settings.open(ui::SettingsPage::Display, ui::SettingsAction::AdjustmentPopups);
+            ui::SettingsProperties choices(settings, chosen, chosen.scope.runMode);
+            TEST_ASSERT_TRUE(choices.choose(settings.selected(), option));
+            page(settings, choices.preferences(), palette);
+        }
         settings.open(); // The Language list open, in each language's own name.
         unsigned row = 0;
         while (settings.entry(row).action != ui::SettingsAction::Language) ++row;
@@ -187,47 +194,74 @@ void test_dmm_function_memory_setting_round_trip() {
     }
 }
 
-// GitHub #395: Settings > Display > Adjustment pop-ups, right after Swap CH1/CH2. Off by default and absent
-// from the file while off (older builds never see the key); a non-boolean value refuses the file, a
-// missing one keeps Off and every other key of the file.
-void test_scope_adjustment_popups_setting_round_trip() {
+// GitHub #395, #418: Settings > Display > Adjustment pop-ups, right after Swap CH1/CH2: Off, DMM, Scope or
+// Both, Off by default. Off leaves both keys out (older builds never see them); Both writes the Scope's key
+// as older builds did, which they read as both screens; a file without the DMM's key keeps that meaning.
+// A non-boolean value refuses the file; a missing one keeps Off and every other key of the file.
+void test_adjustment_popups_setting_round_trip() {
     using Page = ui::SettingsPage;
     using Action = ui::SettingsAction;
     ui::SettingsMenu settings;
-    settings.open(Page::Display, Action::ScopeAdjustmentPopups);
+    settings.open(Page::Display, Action::AdjustmentPopups);
     const auto row = settings.selected();
-    TEST_ASSERT_EQUAL(int(Action::ScopeAdjustmentPopups), int(settings.entry(row).action));
+    TEST_ASSERT_EQUAL(int(Action::AdjustmentPopups), int(settings.entry(row).action));
     TEST_ASSERT_EQUAL(int(Action::SwapChannels), int(settings.entry(row - 1).action));
     TEST_ASSERT_EQUAL(int(TextId::SettingsAdjustmentPopups), int(settings.entry(row).name));
 
     Preferences initial, decoded;
     TEST_ASSERT_FALSE(initial.scopeAdjustmentPopups);
+    TEST_ASSERT_FALSE(initial.meterAdjustmentPopups);
     initial.swapChannels = 1;
     ui::SettingsProperties rows(settings, initial, initial.scope.runMode);
-    TEST_ASSERT_EQUAL(int(ui::PropertyKind::Toggle), int(rows.kind(row)));
-    TEST_ASSERT_EQUAL_UINT(2, rows.options(row));
+    TEST_ASSERT_EQUAL(int(ui::PropertyKind::Choice), int(rows.kind(row)));
+    TEST_ASSERT_EQUAL_UINT(4, rows.options(row));
     TEST_ASSERT_EQUAL_UINT(0, rows.option(row));
+    const char *names[] = {"Off", "DMM", "Scope", "Both"};
+    char name[24];
+    for (unsigned option = 0; option < 4; ++option) {
+        rows.optionName(row, option, name, sizeof name);
+        TEST_ASSERT_EQUAL_STRING(names[option], name);
+    }
+    struct Case { unsigned option; bool scope, meter, scopeKey, meterKey; };
     static char json[PreferencesJson::MaxBytes + 1];
-    for (unsigned option : {1u, 0u}) {
-        TEST_ASSERT_TRUE(rows.choose(row, option));
-        TEST_ASSERT_EQUAL_UINT(option, rows.option(row));
-        TEST_ASSERT_EQUAL(option != 0, rows.preferences().scopeAdjustmentPopups);
+    for (const Case c : {Case{1, false, true, false, true}, Case{2, true, false, true, true}, Case{3, true, true, true, true},
+                         Case{0, false, false, false, false}}) {
+        TEST_ASSERT_TRUE(rows.choose(row, c.option));
+        TEST_ASSERT_EQUAL_UINT(c.option, rows.option(row));
+        TEST_ASSERT_EQUAL(c.scope, rows.preferences().scopeAdjustmentPopups);
+        TEST_ASSERT_EQUAL(c.meter, rows.preferences().meterAdjustmentPopups);
+        rows.value(row, name, sizeof name);
+        TEST_ASSERT_EQUAL_STRING(names[c.option], name);
         const size_t bytes = PreferencesJson::encode(rows.preferences(), json, sizeof json);
         TEST_ASSERT_GREATER_THAN_UINT(0, bytes);
-        TEST_ASSERT_EQUAL(option != 0, std::strstr(json, "\"scope_adjustment_popups\"") != nullptr);
+        TEST_ASSERT_EQUAL(c.scopeKey, std::strstr(json, "\"scope_adjustment_popups\"") != nullptr);
+        TEST_ASSERT_EQUAL(c.meterKey, std::strstr(json, "\"dmm_adjustment_popups\"") != nullptr);
         TEST_ASSERT_TRUE(PreferencesJson::parse(json, bytes, decoded));
-        TEST_ASSERT_EQUAL(option != 0, decoded.scopeAdjustmentPopups);
+        TEST_ASSERT_EQUAL(c.scope, decoded.scopeAdjustmentPopups);
+        TEST_ASSERT_EQUAL(c.meter, decoded.meterAdjustmentPopups);
         TEST_ASSERT_EQUAL_UINT(1, decoded.swapChannels); // The neighbouring setting stays as it was.
     }
-    const char on[] = R"({"schema":1,"display":{"brightness":41,"scope_adjustment_popups":true}})";
+    const char on[] = R"({"schema":1,"display":{"brightness":41,"scope_adjustment_popups":true}})"; // Older On: both.
     TEST_ASSERT_TRUE(PreferencesJson::parse(on, sizeof on - 1, decoded));
     TEST_ASSERT_TRUE(decoded.scopeAdjustmentPopups);
+    TEST_ASSERT_TRUE(decoded.meterAdjustmentPopups);
     TEST_ASSERT_EQUAL_UINT(41, decoded.brightness);
+    const char off[] = R"({"schema":1,"display":{"brightness":41,"scope_adjustment_popups":false}})";
+    TEST_ASSERT_TRUE(PreferencesJson::parse(off, sizeof off - 1, decoded));
+    TEST_ASSERT_FALSE(decoded.scopeAdjustmentPopups);
+    TEST_ASSERT_FALSE(decoded.meterAdjustmentPopups);
     const char older[] = R"({"schema":1,"display":{"brightness":41}})";
     TEST_ASSERT_TRUE(PreferencesJson::parse(older, sizeof older - 1, decoded));
     TEST_ASSERT_FALSE(decoded.scopeAdjustmentPopups);
+    TEST_ASSERT_FALSE(decoded.meterAdjustmentPopups);
+    const char meter[] = R"({"schema":1,"display":{"brightness":41,"dmm_adjustment_popups":true}})";
+    TEST_ASSERT_TRUE(PreferencesJson::parse(meter, sizeof meter - 1, decoded));
+    TEST_ASSERT_FALSE(decoded.scopeAdjustmentPopups);
+    TEST_ASSERT_TRUE(decoded.meterAdjustmentPopups);
     const char numeric[] = R"({"schema":1,"display":{"brightness":41,"scope_adjustment_popups":1}})";
     TEST_ASSERT_FALSE(PreferencesJson::parse(numeric, sizeof numeric - 1, decoded));
+    const char meterNumeric[] = R"({"schema":1,"display":{"brightness":41,"dmm_adjustment_popups":1}})";
+    TEST_ASSERT_FALSE(PreferencesJson::parse(meterNumeric, sizeof meterNumeric - 1, decoded));
 }
 
 void test_scope_keep_zoom_setting_round_trip() {
@@ -532,7 +566,7 @@ int main() {
     RUN_TEST(test_short_settings_path_uses_ascii_ellipsis);
     RUN_TEST(test_every_settings_page_in_every_language);
     RUN_TEST(test_dmm_function_memory_setting_round_trip);
-    RUN_TEST(test_scope_adjustment_popups_setting_round_trip);
+    RUN_TEST(test_adjustment_popups_setting_round_trip);
     RUN_TEST(test_scope_keep_zoom_setting_round_trip);
     RUN_TEST(test_scope_invert_scale_keys_setting_round_trip);
     RUN_TEST(test_scope_auto_offset_setting_round_trip);

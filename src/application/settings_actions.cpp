@@ -133,7 +133,8 @@ void ApplicationController::applySettings(const Preferences &chosen, uint32_t no
     data_.referenceOutput(prefs_.generatorReference);
     prefs_.panReverse = chosen.panReverse; prefs_.holdTime = chosen.holdTime;
     prefs_.scopeAdjustmentPopups = chosen.scopeAdjustmentPopups;
-    if (!prefs_.scopeAdjustmentPopups && uiReady_) view_.dismissAdjustment();
+    prefs_.meterAdjustmentPopups = chosen.meterAdjustmentPopups;
+    if (uiReady_) dismissDisabledAdjustment();
     prefs_.menuLeftStep = chosen.menuLeftStep;
     // Menu contrast (GitHub #44): the next menu draw takes it; the open Settings page is redrawn after this.
     prefs_.menuContrast = chosen.menuContrast; view_.menuContrast(prefs_.menuContrast);

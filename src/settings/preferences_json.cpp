@@ -73,6 +73,12 @@ bool PreferencesJson::parse(const char *input, size_t bytes, Preferences &output
         if (!indicators["scope_adjustment_popups"].is<bool>()) return false;
         candidate.scopeAdjustmentPopups = indicators["scope_adjustment_popups"].as<bool>();
     }
+    // GitHub #418: absent in files from before the DMM had its own choice, where the Scope's covered both.
+    candidate.meterAdjustmentPopups = candidate.scopeAdjustmentPopups;
+    if (indicators.containsKey("dmm_adjustment_popups")) {
+        if (!indicators["dmm_adjustment_popups"].is<bool>()) return false;
+        candidate.meterAdjustmentPopups = indicators["dmm_adjustment_popups"].as<bool>();
+    }
     if (indicators.containsKey("tooltips_off")) { // GitHub #108; absent in older files: every kind shown.
         if (!indicators["tooltips_off"].is<unsigned>() || !Tooltips::valid(indicators["tooltips_off"].as<unsigned>())) return false;
         candidate.tooltipsHidden = uint8_t(indicators["tooltips_off"].as<unsigned>());
@@ -273,6 +279,9 @@ size_t PreferencesJson::encode(const Preferences &values, char *output, size_t c
     document["display"]["clock_indicator"] = values.clockIndicator == 1;
     document["display"]["swap_channels"] = values.swapChannels == 1;
     if (values.scopeAdjustmentPopups) document["display"]["scope_adjustment_popups"] = true; // Off: as older files.
+    // Both off: as older files. Written beside the Scope's key (which older files read as both screens).
+    if (values.scopeAdjustmentPopups || values.meterAdjustmentPopups)
+        document["display"]["dmm_adjustment_popups"] = values.meterAdjustmentPopups;
     document["hold_ms"] = values.holdMs();
     document["display"]["battery"] = batteryDisplays[values.batteryDisplay];
     document["power"]["battery_gain_permille"] = int(values.batteryGainPermille);

@@ -527,6 +527,7 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
         if (MavlinkDecoder::crcChecked(e)) w.add("CRC %s", (e.flags & CheckFailed) ? "bad" : "ok");
         else w.add("CRC not checked");
         if (MavlinkDecoder::isSigned(e)) w.add(" signed");
+        if (MavlinkDecoder::incompatUnknown(e)) w.add(" incompat!");
         w.add("  %lu bd 8N1 RX CH%u", static_cast<unsigned long>(s.uart.baud), set.channel + 1u);
         return;
     case 13:
@@ -608,6 +609,7 @@ const char *TableText::code(const DecodeEvent &e) {
     if (e.flags & DecodeEvent::Continued) return "CONT";
     if (e.kind == ModbusFrame && (e.flags & Note)) return "EXC"; // An exception response: no error of the line.
     if (e.kind == SbusFrame && (e.flags & Note)) return "FS";    // Failsafe: not an error of the line.
+    if (e.kind == MavlinkFrame && (e.flags & Note)) return "INC"; // An unsupported incompatibility flag.
     return "ok";
 }
 const char *TableText::code(const ResultSet &set, unsigned index) {

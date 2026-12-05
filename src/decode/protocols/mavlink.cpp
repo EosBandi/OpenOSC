@@ -155,10 +155,14 @@ void MavlinkDecoder::beginFrame(bool v2, uint32_t first, ResultSet &result) {
     writer_.begin(result, h);
 }
 void MavlinkDecoder::closeFrame(uint32_t last, uint16_t flags, ResultSet &result) {
+    // A v2 incompat byte with any bit other than signed means the frame uses a feature this decoder does
+    // not model; the layout after the payload may differ, so flag it (Note) rather than trust the decode.
+    const bool incompatUnknown = v2_ && (incompat_ & uint8_t(~IncompatSigned));
     auto &e = writer_.edit(result);
-    e.field = (messageId_ & 0xFFFFFFu) | (v2_ ? V2 : 0u) | (signed_ ? Signed : 0u) | (crcKnown_ ? CrcChecked : 0u);
+    e.field = (messageId_ & 0xFFFFFFu) | (v2_ ? V2 : 0u) | (signed_ ? Signed : 0u) | (crcKnown_ ? CrcChecked : 0u) |
+              (incompatUnknown ? IncompatUnknown : 0u);
     e.aux = (e.aux & (0xFFu << GroupShift)) | sysId_ | (uint32_t(compId_) << 8) | (uint32_t(seq_) << 16);
-    writer_.end(result, last, flags);
+    writer_.end(result, last, uint16_t(flags | (incompatUnknown ? Note : 0u)));
     state_ = State::Hunt;
 }
 void MavlinkDecoder::flushFragment(ResultSet &result) {
@@ -178,9 +182,13 @@ void MavlinkDecoder::finish(uint32_t samples, ResultSet &result) {
     if (rx_.inLaterStop()) { rx_.endOfRecord(samples); character(result); }
     rx_.cancel();
     if (state_ != State::Hunt) {
-        // The frame runs past the record: close what was received, its CRC not verified.
+        // The frame runs past the record: close what was received, marked Cut. If the record cut the
+        // signature the CRC was already received and checked, so keep that verdict (crcKnown_ is true only
+        // then); otherwise the CRC was not reached and crcKnown_ is false, so this reports NotChecked. This
+        // mirrors the normal close so the CrcChecked field bit and the status flag never disagree.
         const uint32_t last = lastByteEnd_ > frameFirst_ ? lastByteEnd_ : samples;
-        closeFrame(last, uint16_t(DecodeEvent::Cut | NotChecked), result);
+        const uint16_t crcFlags = crcKnown_ ? uint16_t(crcReceived_ != crcCalc_ ? CheckFailed : 0) : uint16_t(NotChecked);
+        closeFrame(last, uint16_t(DecodeEvent::Cut | crcFlags), result);
     } else {
         fragmentLast_ = fragmentLast_ ? fragmentLast_ : samples;
         flushFragment(result);

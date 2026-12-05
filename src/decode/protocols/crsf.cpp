@@ -25,6 +25,7 @@ const char *CrsfDecoder::typeName(unsigned type) {
 }
 const char *CrsfDecoder::addressName(unsigned address) {
     switch (address) {
+    case AddrBroadcast: return "broadcast";
     case AddrFc: return "FC"; case AddrTx: return "TX"; case AddrHandset: return "handset";
     case AddrRx: return "RX"; case AddrVideo: return "video"; default: return nullptr;
     }
@@ -82,6 +83,9 @@ void CrsfDecoder::onByte(uint8_t value, uint32_t first, uint32_t last, uint16_t 
             onByte(value, first, last, err, result);
             return;
         }
+        // A real frame starts here, so emit any bytes seen before this address now, in order, rather than
+        // holding the fragment until the record ends (which would place it after every decoded frame).
+        flushFragment(result);
         len_ = value; collected_ = 0; crc_ = 0; type_ = 0;
         frameFlags_ |= err;
         {

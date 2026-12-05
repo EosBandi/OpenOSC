@@ -35,6 +35,13 @@ Bytes frame(const uint16_t *ch, uint8_t flags, uint8_t end = 0x00) {
     f.push_back(end);
     return f; // 25 bytes.
 }
+Bytes partialFrame(const uint16_t *ch, unsigned channelBytes) { // Header + the first channelBytes channel bytes.
+    uint8_t d[22];
+    pack(ch, d);
+    Bytes f = {SbusDecoder::Header};
+    f.insert(f.end(), d, d + channelBytes);
+    return f;
+}
 
 struct Line {
     std::vector<uint8_t> levels;
@@ -199,6 +206,46 @@ void test_two_frames() {
     TEST_ASSERT_EQUAL_UINT(2, frames);
 }
 
+// A frame cut by the record's end publishes only the channels whose 11 bits were all received, taking
+// those from its own bytes and never from the previous frame left in the raw buffer.
+void test_cut_frame_partial_channels() {
+    const uint16_t other[16] = {2000, 1999, 1998, 1997, 1996, 1995, 1994, 1993, 1992, 1991, 1990, 1989, 1988, 1987, 1986, 1985};
+    Line line;
+    line.idle();
+    line.bytes(frame(other, 0));          // A full frame, so the raw buffer holds stale channel data.
+    line.bytes(partialFrame(Ref, 11));    // Header + 11 channel bytes = 88 bits = 8 whole channels, then the record ends.
+    decode(line);
+    const DecodeEvent *cut = nullptr;
+    for (unsigned i = 0; i < result.count(); ++i) {
+        const auto &e = result.event(i);
+        if (e.kind == SbusFrame && (e.flags & DecodeEvent::Cut)) cut = &e;
+    }
+    TEST_ASSERT_NOT_NULL(cut);
+    TEST_ASSERT_EQUAL_UINT(8, cut->count); // Only the fully captured channels, not all 16.
+    for (unsigned c = 0; c < 8; ++c) TEST_ASSERT_EQUAL_UINT16(Ref[c], channel(*cut, c)); // Its own data, not 'other'.
+    TEST_ASSERT_EQUAL_STRING("CUT", TableText::code(*cut));
+}
+
+// An idle gap abandons a partial candidate, so the frame after the gap is decoded on its own rather than
+// being appended to the stale partial (a 0x0F after the gap starts a new frame).
+void test_idle_gap_resync() {
+    Line line;
+    line.idle();
+    line.bytes(partialFrame(Ref, 5)); // An incomplete frame: header + 5 channel bytes.
+    line.idle(4);                     // A gap of several character times (well over IdleGapBits).
+    line.bytes(frame(Ref, 0));        // A full, valid frame.
+    line.idle();
+    decode(line);
+    const DecodeEvent *full = nullptr;
+    for (unsigned i = 0; i < result.count(); ++i) {
+        const auto &e = result.event(i);
+        if (e.kind == SbusFrame && e.count == 16) full = &e;
+    }
+    TEST_ASSERT_NOT_NULL(full);
+    for (unsigned c = 0; c < 16; ++c) TEST_ASSERT_EQUAL_UINT16(Ref[c], channel(*full, c));
+    TEST_ASSERT_FALSE(full->flags & (Framing | ParityError | DecodeEvent::Cut));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_unpack);
@@ -210,5 +257,7 @@ int main(int, char **) {
     RUN_TEST(test_leading_fragment);
     RUN_TEST(test_non_inverted);
     RUN_TEST(test_two_frames);
+    RUN_TEST(test_cut_frame_partial_channels);
+    RUN_TEST(test_idle_gap_resync);
     return UNITY_END();
 }

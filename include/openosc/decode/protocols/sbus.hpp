@@ -22,6 +22,10 @@ class SbusDecoder final : public ProtocolDecoder {
 public:
     static constexpr uint8_t Header = 0x0F;
     static constexpr unsigned FrameBytes = 25, Channels = 16, ChannelBits = 11;
+    // The 25 bytes of a frame are sent back to back; a gap of this many bit times between characters means
+    // the frame did not continue, so the partial candidate is abandoned and the stream resynchronises. Any
+    // value well under the multi-millisecond inter-frame idle works; 24 bits tolerates per-byte jitter.
+    static constexpr uint32_t IdleGapBits = 24;
     static constexpr uint8_t Ch17 = 0x01, Ch18 = 0x02, FrameLost = 0x04, Failsafe = 0x08;
     bool configure(const SbusOptions &options, const Rational &samplesPerSecond);
     void start(ResultSet &result, int initialLevel) override;
@@ -42,6 +46,7 @@ private:
     void character(ResultSet &result);
     void onByte(uint8_t value, uint32_t first, uint32_t last, uint16_t err, ResultSet &result);
     void closeFrame(uint32_t last, ResultSet &result);
+    void emitCutFrame(uint32_t last, ResultSet &result); // A partial frame, with only the captured channels.
     void flushFragment(ResultSet &result);
     uint16_t base() const { return clock_.low() ? uint16_t(FsLow) : uint16_t(0); }
     BitClock clock_;
@@ -49,7 +54,7 @@ private:
     CharacterReceiver rx_;
     EventWriter writer_;
     uint8_t raw_[FrameBytes]{};
-    uint32_t frameFirst_ = 0, fragmentFirst_ = 0, fragmentLast_ = 0, lastByteEnd_ = 0;
+    uint32_t frameFirst_ = 0, fragmentFirst_ = 0, fragmentLast_ = 0, lastByteEnd_ = 0, prevByteEnd_ = 0;
     uint16_t frameFlags_ = 0;
     uint8_t count_ = 0;
     State state_ = State::Hunt;

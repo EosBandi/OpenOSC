@@ -21,10 +21,15 @@ struct CrsfOptions {
 // length is out of range, resynchronise through one Cut CrsfFragment.
 class CrsfDecoder final : public ProtocolDecoder {
 public:
+    static constexpr uint8_t AddrBroadcast = 0x00;
     static constexpr uint8_t AddrFc = 0xC8, AddrTx = 0xEE, AddrHandset = 0xEA, AddrRx = 0xEC, AddrVideo = 0xC0;
     static constexpr uint8_t TypeRcChannels = 0x16;
     static constexpr unsigned MaxFrame = 64, MinLength = 2, MaxLength = 62;
-    static bool isAddress(uint8_t b) { return b == AddrFc || b == AddrTx || b == AddrHandset || b == AddrRx || b == AddrVideo; }
+    // 0x00 is the CRSF broadcast address; a false sync on a stray 0x00 is still caught by the length range
+    // and the CRC, so recognising it costs little and lets broadcast frames decode.
+    static bool isAddress(uint8_t b) {
+        return b == AddrBroadcast || b == AddrFc || b == AddrTx || b == AddrHandset || b == AddrRx || b == AddrVideo;
+    }
     bool configure(const CrsfOptions &options, const Rational &samplesPerSecond);
     void start(ResultSet &result, int initialLevel) override;
     void feed(const Transition *transitions, unsigned count, ResultSet &result) override;

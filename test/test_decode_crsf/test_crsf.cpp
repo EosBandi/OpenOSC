@@ -156,6 +156,40 @@ void test_leading_fragment() {
     TEST_ASSERT_NOT_NULL(firstOf(CrsfFrame));
 }
 
+// 0x00 is the CRSF broadcast address: a frame addressed to it must decode like any other.
+void test_broadcast_address() {
+    Line line;
+    line.idle();
+    line.bytes(frame(CrsfDecoder::AddrBroadcast, 0x08, {1, 2, 3, 4}));
+    line.idle();
+    decode(line);
+    const DecodeEvent *e = firstOf(CrsfFrame);
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_EQUAL_UINT(CrsfDecoder::AddrBroadcast, CrsfDecoder::address(*e));
+    TEST_ASSERT_EQUAL_STRING("broadcast", CrsfDecoder::addressName(CrsfDecoder::AddrBroadcast));
+    TEST_ASSERT_FALSE(e->flags & CheckFailed);
+}
+
+// Bytes before a frame are emitted as a fragment in chronological order, before the frame they precede,
+// rather than held back until the record ends (which placed them after every decoded frame).
+void test_fragment_before_frame_order() {
+    Line line;
+    line.idle();
+    line.character(0x12); // Not an address byte.
+    line.character(0x34);
+    line.bytes(frame(CrsfDecoder::AddrFc, 0x08, {1, 2, 3}));
+    line.idle();
+    decode(line);
+    int fragIdx = -1, frameIdx = -1;
+    for (unsigned i = 0; i < result.count(); ++i) {
+        if (result.event(i).kind == CrsfFragment && fragIdx < 0) fragIdx = int(i);
+        if (result.event(i).kind == CrsfFrame && frameIdx < 0) frameIdx = int(i);
+    }
+    TEST_ASSERT_TRUE(fragIdx >= 0);
+    TEST_ASSERT_TRUE(frameIdx >= 0);
+    TEST_ASSERT_TRUE(fragIdx < frameIdx);
+}
+
 void test_two_frames() {
     Line line;
     line.idle();
@@ -176,6 +210,8 @@ int main(int, char **) {
     RUN_TEST(test_bad_crc);
     RUN_TEST(test_unknown_type);
     RUN_TEST(test_leading_fragment);
+    RUN_TEST(test_broadcast_address);
+    RUN_TEST(test_fragment_before_frame_order);
     RUN_TEST(test_two_frames);
     return UNITY_END();
 }

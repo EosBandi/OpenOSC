@@ -17,18 +17,23 @@ struct MavlinkOptions {
 //              from FFFFh, then one more accumulate of the message's CRC_EXTRA seed. The seed is known only
 //              for the messages in the common-dialect table below; other IDs decode but are NotChecked.
 // One MavlinkFrame event from the STX to the last CRC (or signature) byte:
-//   field  bits 0-23 the message ID, bit 24 v2, bit 25 signed, bit 26 the CRC was checked
+//   field  bits 0-23 the message ID, bit 24 v2, bit 25 signed, bit 26 the CRC was checked, bit 27 an
+//          unsupported incompatibility flag is set (the decode may be wrong)
 //   aux    bits 0-7 SYSID, bits 8-15 COMPID, bits 16-23 SEQ, bits 24-31 the segment group
 //   payload the message payload bytes (0..255), one element each
 // Flags: CheckFailed (the CRC), Framing (a UART stop bit at space inside the frame), NotChecked (no
-// CRC_EXTRA for this ID, or the record cut the frame), Cut (the frame runs past the record), FsLow.
+// CRC_EXTRA for this ID, or the record cut the frame before its CRC), Note (an unsupported incompat flag),
+// Cut (the frame runs past the record), FsLow.
 // Bytes before the first STX, or between frames, are one Cut MavlinkFragment.
 class MavlinkDecoder final : public ProtocolDecoder {
 public:
     static constexpr uint8_t StxV1 = 0xFE, StxV2 = 0xFD;
     static constexpr unsigned MaxPayload = 255, SignatureBytes = 13;
     static constexpr uint8_t IncompatSigned = 0x01;
-    static constexpr uint32_t V2 = 1u << 24, Signed = 1u << 25, CrcChecked = 1u << 26;
+    // Field bits above the 24-bit message ID. IncompatUnknown: a v2 frame carries an incompatibility flag
+    // other than signed, so a receiver must drop it (MAVLink spec); the analyser still decodes it as a
+    // standard v2 frame but the layout may be wrong, so the frame is flagged.
+    static constexpr uint32_t V2 = 1u << 24, Signed = 1u << 25, CrcChecked = 1u << 26, IncompatUnknown = 1u << 27;
     // False (nothing decoded) for invalid options or a bit outside 2..2^24 points.
     bool configure(const MavlinkOptions &options, const Rational &samplesPerSecond);
     void start(ResultSet &result, int initialLevel) override;
@@ -42,6 +47,7 @@ public:
     static bool v2(const DecodeEvent &e) { return e.field & V2; }
     static bool isSigned(const DecodeEvent &e) { return e.field & Signed; }
     static bool crcChecked(const DecodeEvent &e) { return e.field & CrcChecked; }
+    static bool incompatUnknown(const DecodeEvent &e) { return e.field & IncompatUnknown; }
     static unsigned sysId(const DecodeEvent &e) { return e.aux & 0xFFu; }
     static unsigned compId(const DecodeEvent &e) { return (e.aux >> 8) & 0xFFu; }
     static unsigned sequence(const DecodeEvent &e) { return (e.aux >> 16) & 0xFFu; }

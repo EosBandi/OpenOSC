@@ -19,7 +19,7 @@ bool SbusDecoder::configure(const SbusOptions &options, const Rational &fs) {
 }
 void SbusDecoder::start(ResultSet &result, int initialLevel) {
     writer_.reset(); rx_.cancel();
-    frameFirst_ = fragmentFirst_ = fragmentLast_ = lastByteEnd_ = 0;
+    frameFirst_ = fragmentFirst_ = fragmentLast_ = lastByteEnd_ = prevByteEnd_ = 0;
     frameFlags_ = 0; count_ = 0;
     state_ = State::Hunt;
     level_ = int8_t(initialLevel < 0 ? -1 : (initialLevel ? 1 : 0) ^ int(inverted_));
@@ -43,6 +43,7 @@ void SbusDecoder::edge(uint32_t index, int level, ResultSet &result) {
 void SbusDecoder::character(ResultSet &result) {
     if (rx_.falseStart()) return;
     const uint8_t value = uint8_t(rx_.value());
+    prevByteEnd_ = lastByteEnd_; // End of the preceding character, for the inter-byte gap test in onByte.
     lastByteEnd_ = rx_.end();
     uint16_t err = 0;
     if (!rx_.parityOk()) err |= ParityError;
@@ -50,6 +51,11 @@ void SbusDecoder::character(ResultSet &result) {
     onByte(value, rx_.start(), rx_.end(), err, result);
 }
 void SbusDecoder::onByte(uint8_t value, uint32_t first, uint32_t last, uint16_t err, ResultSet &result) {
+    // A gap of several bit times before this character means the frame cannot continue (S.BUS sends its 25
+    // bytes contiguously). Abandon the partial candidate, emitting the channels captured so far marked Cut,
+    // then fall through to Hunt so a 0x0F after the gap starts a fresh frame instead of extending the old.
+    if (state_ == State::Collect && first > prevByteEnd_ && clock_.bits(first - prevByteEnd_) >= IdleGapBits)
+        emitCutFrame(prevByteEnd_, result); // Sets state_ back to Hunt.
     if (state_ == State::Hunt) {
         if (value == Header) {
             flushFragment(result);
@@ -85,6 +91,27 @@ void SbusDecoder::closeFrame(uint32_t last, ResultSet &result) {
     writer_.end(result, last, flags);
     state_ = State::Hunt;
 }
+void SbusDecoder::emitCutFrame(uint32_t last, ResultSet &result) {
+    // Emit only the channels whose 11 bits were all received. raw_ is not cleared between frames, so
+    // unpacking a not-received channel would show the previous frame's value; channelBytes caps the decode
+    // to the data actually captured (raw_[0] is the start byte, so count_-1 channel bytes, at most 22).
+    const unsigned channelBytes = count_ > 1 ? (count_ - 1u < 22u ? count_ - 1u : 22u) : 0u;
+    unsigned captured = 0;
+    while (captured < Channels && (captured + 1) * ChannelBits <= channelBytes * 8u) ++captured;
+    const uint8_t fl = count_ > FrameBytes - 2 ? raw_[FrameBytes - 2] : 0;
+    uint16_t channels[Channels]{};
+    unpack(raw_ + 1, channels);
+    DecodeEvent h;
+    h.kind = SbusFrame; h.first = h.last = frameFirst_;
+    h.format = makeFormat(DecodeEvent::Words16, ChannelBits);
+    h.flags = base();
+    h.aux = uint32_t(writer_.nextGroup()) << GroupShift;
+    writer_.begin(result, h);
+    for (unsigned c = 0; c < captured; ++c) writer_.push(result, channels[c], frameFirst_, last);
+    writer_.edit(result).field = uint8_t(fl & 0x0Fu);
+    writer_.end(result, last > frameFirst_ ? last : frameFirst_ + 1, uint16_t(frameFlags_ | DecodeEvent::Cut));
+    state_ = State::Hunt;
+}
 void SbusDecoder::flushFragment(ResultSet &result) {
     if (fragment_ && fragmentFirst_ <= fragmentLast_ && fragmentLast_) {
         DecodeEvent h;
@@ -102,20 +129,8 @@ void SbusDecoder::finish(uint32_t samples, ResultSet &result) {
     if (rx_.inLaterStop()) { rx_.endOfRecord(samples); character(result); }
     rx_.cancel();
     if (state_ == State::Collect) {
-        // The frame runs past the record: emit what was received, marked Cut.
-        const uint8_t fl = count_ > FrameBytes - 2 ? raw_[FrameBytes - 2] : 0;
-        uint16_t channels[Channels]{};
-        unpack(raw_ + 1, channels); // Trailing bytes not received stay zero (raw_ cleared each record? no).
-        DecodeEvent h;
-        h.kind = SbusFrame; h.first = h.last = frameFirst_;
-        h.format = makeFormat(DecodeEvent::Words16, ChannelBits);
-        h.flags = base();
-        h.aux = uint32_t(writer_.nextGroup()) << GroupShift;
-        writer_.begin(result, h);
-        for (unsigned c = 0; c < Channels; ++c) writer_.push(result, channels[c], frameFirst_, lastByteEnd_);
-        writer_.edit(result).field = uint8_t(fl & 0x0Fu);
-        writer_.end(result, lastByteEnd_ > frameFirst_ ? lastByteEnd_ : samples, uint16_t(frameFlags_ | DecodeEvent::Cut));
-        state_ = State::Hunt;
+        // The frame runs past the record: emit what was captured, marked Cut.
+        emitCutFrame(lastByteEnd_ > frameFirst_ ? lastByteEnd_ : samples, result);
     } else {
         fragmentLast_ = fragmentLast_ ? fragmentLast_ : samples;
         flushFragment(result);

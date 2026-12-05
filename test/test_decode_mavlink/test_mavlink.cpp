@@ -209,6 +209,42 @@ void test_v2_signed_then_frame() {
     TEST_ASSERT_FALSE(second->flags & CheckFailed);
 }
 
+// A signed v2 frame whose CRC is bad and whose signature the record cuts: the CRC was fully received and
+// checked before the signature, so the bad-CRC verdict must survive (not be overwritten by "not checked").
+void test_v2_bad_crc_signature_cut() {
+    Line line;
+    line.idle();
+    Bytes f = v2Frame(MavlinkDecoder::IncompatSigned, 1, 1, 1, 0, {1, 2, 3, 4, 5, 6, 7, 8, 9});
+    const size_t crcLow = f.size() - MavlinkDecoder::SignatureBytes - 2;
+    f[crcLow] ^= 0xFF;          // Corrupt the CRC.
+    f.resize(f.size() - 8);     // Drop 8 of the 13 signature bytes: the record ends mid-signature.
+    line.bytes(f);              // No trailing idle: the frame runs past the record.
+    decode(line);
+    const DecodeEvent *e = firstOf(MavlinkFrame);
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_TRUE(MavlinkDecoder::crcChecked(*e));
+    TEST_ASSERT_TRUE(e->flags & CheckFailed);   // The real verdict, not dropped to NotChecked.
+    TEST_ASSERT_FALSE(e->flags & NotChecked);
+    TEST_ASSERT_TRUE(e->flags & DecodeEvent::Cut);
+    TEST_ASSERT_EQUAL_STRING("CRC", TableText::code(*e)); // CheckFailed outranks Cut: a bad CRC must show.
+}
+
+// A v2 frame with an incompatibility flag other than signed is flagged: a receiver must drop it, and the
+// layout after the payload may differ, so the decode is marked rather than trusted.
+void test_v2_incompat_unknown() {
+    Line line;
+    line.idle();
+    line.bytes(v2Frame(0x02, 1, 1, 1, 0, {1, 2, 3, 4, 5, 6, 7, 8, 9})); // Bit 1: an unsupported incompat flag.
+    line.idle();
+    decode(line);
+    const DecodeEvent *e = firstOf(MavlinkFrame);
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_TRUE(MavlinkDecoder::incompatUnknown(*e));
+    TEST_ASSERT_TRUE(e->flags & Note);
+    TEST_ASSERT_FALSE(e->flags & CheckFailed); // The CRC still covers the incompat byte, so it matches.
+    TEST_ASSERT_EQUAL_STRING("INC", TableText::code(*e));
+}
+
 void test_inverted_line() {
     Line line;
     line.idle();
@@ -233,6 +269,8 @@ int main(int, char **) {
     RUN_TEST(test_stx_in_payload);
     RUN_TEST(test_leading_fragment);
     RUN_TEST(test_v2_signed_then_frame);
+    RUN_TEST(test_v2_bad_crc_signature_cut);
+    RUN_TEST(test_v2_incompat_unknown);
     RUN_TEST(test_inverted_line);
     return UNITY_END();
 }

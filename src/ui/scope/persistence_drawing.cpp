@@ -37,6 +37,37 @@ struct RowSpan {
         }
     }
 };
+// The part of the bitmap a redraw covers, in plot coordinates.
+struct BandWindow {
+    unsigned left, right, top, bottom, firstWord, endWord;
+    bool infinite;
+};
+// One intensity band of a channel's trails (GitHub #419). Its Path is the only one on the stack
+// while lv_draw_line may wait for DMA2D and run the render idle service (RenderIdle) on top of this
+// frame: three paths at once took 2 KiB there. The bands cover disjoint pixels, so drawing them one
+// after the other gives the same pixels.
+__attribute__((noinline)) void drawBand(lv_layer_t *layer, const lv_area_t &area, const Persistence &bitmap,
+                                        unsigned channel, int offset, unsigned band, uint32_t color,
+                                        uint8_t opacity, Statistics &statistics, const BandWindow &w) {
+    Path trail(layer, area, color, opacity, 1, statistics);
+    const unsigned wordPixels = w.infinite ? Persistence::InfinitePixelsPerWord : Persistence::FinitePixelsPerWord;
+    for (unsigned y = w.top; y < w.bottom; ++y) {
+        const auto *row = bitmap.packedRow(channel, unsigned(int(y) - offset));
+        if (!row) continue;
+        RowSpan span;
+        for (unsigned i = w.firstWord; i < w.endWord; ++i) {
+            const uint32_t packed = row[i];
+            if (!packed) continue;
+            const unsigned base = i * wordPixels;
+            if (w.infinite || packed == UINT32_MAX) {
+                if (band == 2) span.addMask(trail, y, packed, base, w.infinite ? 0 : 2, w.left, w.right);
+            } else {
+                span.addMask(trail, y, intensityMasks(packed)[band], base, 2, w.left, w.right);
+            }
+        }
+        span.flush(trail, y);
+    }
+}
 } // namespace
 void Painter::persistence() {
     const auto &o=model_.options();
@@ -44,11 +75,13 @@ void Painter::persistence() {
     if (!bitmap.hasPixels()) return;
     // A redraw can be limited to a band or small dirty area. Scan only its part of the bitmap.
     const auto &clip=layer_->_clip_area;
-    const unsigned left=clip.x1-area_.x1, right=clip.x2-area_.x1+1;
-    const unsigned top=clip.y1-area_.y1, bottom=clip.y2-area_.y1+1;
     const bool infinite=bitmap.bits(); // One bit a pixel; a graded channel keeps four (GitHub #85).
     const unsigned wordPixels=infinite ? Persistence::InfinitePixelsPerWord : Persistence::FinitePixelsPerWord;
-    const unsigned firstWord=left/wordPixels, endWord=(right+wordPixels-1)/wordPixels;
+    BandWindow window{unsigned(clip.x1-area_.x1), unsigned(clip.x2-area_.x1+1), unsigned(clip.y1-area_.y1),
+                      unsigned(clip.y2-area_.y1+1), 0, 0, infinite};
+    window.firstWord=window.left/wordPixels;
+    window.endWord=(window.right+wordPixels-1)/wordPixels;
+    static constexpr uint8_t BandOpacity[] = {40, 80, 128};
     for (unsigned c : model_.traceOrder()) {
         if (o.mode==Mode::XY && c!=0) continue;
         if (c<2 && (!o.channels[c].visible || bitmap.graded(c))) continue; // A density plane: Painter::density.
@@ -57,29 +90,10 @@ void Painter::persistence() {
         const unsigned opacity=c<2 ? o.channels[c].opacity : 255;
         if (!opacity) continue;
         const int offset = c < 2 ? model_.positionOffset(c) : 0;
-        Path trails[] = {
-            {layer_,area_,color,uint8_t(opacity*40/255),1,model_.statistics()},
-            {layer_,area_,color,uint8_t(opacity*80/255),1,model_.statistics()},
-            {layer_,area_,color,uint8_t(opacity*128/255),1,model_.statistics()}
-        };
-        for (unsigned y=top; y<bottom; ++y) {
-            const auto *row=bitmap.packedRow(c,unsigned(int(y)-offset));
-            if (!row) continue;
-            RowSpan spans[3];
-            for (unsigned i=firstWord; i<endWord; ++i) {
-                const uint32_t packed=row[i];
-                if (!packed) continue;
-                const unsigned base=i*wordPixels;
-                if (infinite || packed==UINT32_MAX) {
-                    spans[2].addMask(trails[2],y,packed,base,infinite ? 0 : 2,left,right);
-                } else {
-                    const auto masks=intensityMasks(packed);
-                    for (unsigned band=0; band<3; ++band)
-                        spans[band].addMask(trails[band],y,masks[band],base,2,left,right);
-                }
-            }
-            for (unsigned band=0; band<3; ++band) spans[band].flush(trails[band],y);
-        }
+        // A one-bit plane has only the brightest band.
+        for (unsigned band = infinite ? 2 : 0; band < 3; ++band)
+            drawBand(layer_, area_, bitmap, c, offset, band, color, uint8_t(opacity*BandOpacity[band]/255),
+                     model_.statistics(), window);
     }
 }
 } // namespace openosc::plot

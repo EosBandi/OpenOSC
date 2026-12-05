@@ -104,6 +104,7 @@ void DecoderProperties::layout() {
     case Protocol::Mdio: add(R::Line); break; // MDC's channel; MDIO on the other.
     case Protocol::Mavlink: for (R r : {R::Line, R::UartBaud, R::IdleLevel}) add(r); break; // 8N1, LSB first.
     case Protocol::Sbus: for (R r : {R::Line, R::IdleLevel}) add(r); break; // 100 kBd 8E2; the toggle picks the polarity.
+    case Protocol::Crsf: for (R r : {R::Line, R::IdleLevel}) add(r); break; // 420 kBd 8N1; idle high by default.
     case Protocol::Can: for (R r : {R::CanSource, R::CanBitrate, R::SamplePoint, R::DataBitrate, R::DataSamplePoint}) add(r); break;
     case Protocol::Rs485: case Protocol::Dmx512: case Protocol::Modbus:
         add(R::Rs485Source);

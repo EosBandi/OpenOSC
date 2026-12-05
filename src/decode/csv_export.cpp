@@ -16,7 +16,7 @@ exporting::CsvContext CsvExport::context(const ResultSet &set, const Settings &s
         l.hysteresisAuto = set.hysteresisAuto;
     };
     switch (set.protocol()) {
-    case Protocol::Uart: case Protocol::Rs232: case Protocol::Mavlink: case Protocol::Sbus: line("RX", set.channel, set.channel); break;
+    case Protocol::Uart: case Protocol::Rs232: case Protocol::Mavlink: case Protocol::Sbus: case Protocol::Crsf: line("RX", set.channel, set.channel); break;
     case Protocol::Lin: line("LIN", set.channel, set.channel); break;
     case Protocol::OneWire: line("DQ", set.channel, set.channel); break;
     case Protocol::Ws2812: line("DIN", set.channel, set.channel); break;

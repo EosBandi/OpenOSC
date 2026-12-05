@@ -74,6 +74,11 @@ bool ProtocolMachine::configure(const Settings &s, const scope::FrameMetadata &m
         o.inverted = !s.uart.inverted;
         return emplace<SbusDecoder>().configure(o, fs);
     }
+    case Protocol::Crsf: { // 420 kBd 8N1, not inverted; the IdleLevel row allows an inverted tap.
+        CrsfOptions o;
+        o.inverted = s.uart.inverted;
+        return emplace<CrsfDecoder>().configure(o, fs);
+    }
     default: decoder_ = nullptr; return false;
     }
 }
@@ -93,6 +98,7 @@ uint32_t ProtocolMachine::dropped() const {
     case Protocol::Mdio: return as<MdioDecoder>().dropped();
     case Protocol::Mavlink: return as<MavlinkDecoder>().dropped();
     case Protocol::Sbus: return as<SbusDecoder>().dropped();
+    case Protocol::Crsf: return as<CrsfDecoder>().dropped();
     case Protocol::I2c: return as<I2cDecoder>().dropped();
     case Protocol::Spi: return as<SpiDecoder>().dropped();
     case Protocol::Lin: return as<LinDecoder>().dropped();

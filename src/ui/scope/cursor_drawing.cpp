@@ -5,7 +5,8 @@
 #include <cstdio>
 
 namespace openosc::plot {
-void Painter::cursorLine(CursorLine name, const char *label, int x1, int y1, int x2, int y2, int tagX, int tagY, uint32_t color) {
+void Painter::cursorLine(CursorLine name, const char *label, int x1, int y1, int x2, int y2, int tagX, int tagY) {
+    const uint32_t color = palette_.cursor; // Both pairs follow Analyze -> Colors -> Cursor (#433).
     const bool active = model_.cursorFocus() == name;
     line(x1, y1, x2, y2, color, active ? 255 : 170, !active, active ? 2 : 1);
     if (active) tag(label, tagX, tagY, palette_.tagInk(color), color); // Plain lines carry no box: it marks the active one.
@@ -32,8 +33,8 @@ void Painter::cursors() {
         const int y = readout.frequencyValid ? spectrumLabels_.noteRows + 32 : 12; // Under the FFT caption.
         const int ta = std::min(a + 2, w - 12), tb = std::min(b + 2, w - 12);
         const bool spectrumTags = readout.frequencyValid || thdOverlay;
-        cursorLine(CursorLine::TimeA, "A", a, 0, a, h, ta, spectrumTags ? spectrumLabels_.frequencyY(ta, y, 12) : y, palette_.cursor);
-        cursorLine(CursorLine::TimeB, "B", b, 0, b, h, tb, spectrumTags ? spectrumLabels_.frequencyY(tb, y, 12) : y, palette_.cursor);
+        cursorLine(CursorLine::TimeA, "A", a, 0, a, h, ta, spectrumTags ? spectrumLabels_.frequencyY(ta, y, 12) : y);
+        cursorLine(CursorLine::TimeB, "B", b, 0, b, h, tb, spectrumTags ? spectrumLabels_.frequencyY(tb, y, 12) : y);
         if (readout.frequencyValid) {
             Format::quantity(readout.deltaFrequencyHz, "Hz", values[0], sizeof values[0]);
             std::snprintf(textBuffer, sizeof textBuffer, "dF %s", values[0]);
@@ -48,7 +49,6 @@ void Painter::cursors() {
         readoutText(textBuffer, palette_.cursor);
     }
     if (c.voltage && (readout.codesValid || readout.decibelsValid)) {
-        const auto color = palette_.channel(spectrum ? model_.options().spectrum.channel : c.channel);
         const int a = cursorPixel(c.yA, h), b = cursorPixel(c.yB, h);
         // FFT: the tags keep clear of the top line, the see-through scale ends and each other. The
         // box covers the active tag (textWidth + 4) and the plain letter drawn 2 pixels in.
@@ -56,12 +56,12 @@ void Painter::cursors() {
         const int width = std::max(ui::Elements::textWidth("a"), ui::Elements::textWidth("b")) + 4;
         const auto tags = spectrum ? spectrumLabels_.levels(w - 14, ya, yb, width)
                                    : SpectrumLabels::Pair{{w - 14, ya}, {w - 14, yb}};
-        cursorLine(CursorLine::LevelA, "a", 0, a, w, a, tags.a.x, tags.a.y, color);
-        cursorLine(CursorLine::LevelB, "b", 0, b, w, b, tags.b.x, tags.b.y, color);
+        cursorLine(CursorLine::LevelA, "a", 0, a, w, a, tags.a.x, tags.a.y);
+        cursorLine(CursorLine::LevelB, "b", 0, b, w, b, tags.b.x, tags.b.y);
         Format::quantity(readout.decibelsValid ? readout.deltaDecibels : readout.voltsValid ? readout.deltaVolts : readout.deltaCodes,
                          readout.decibelsValid ? "dB" : readout.voltsValid ? "V" : "cnt", values[0], sizeof values[0]);
         std::snprintf(textBuffer, sizeof textBuffer, "%s %s", readout.decibelsValid ? "dL" : readout.voltsValid ? "dV" : "dC", values[0]);
-        readoutText(textBuffer, color);
+        readoutText(textBuffer, palette_.cursor);
     }
 }
 } // namespace openosc::plot

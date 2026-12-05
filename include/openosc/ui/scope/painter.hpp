@@ -72,7 +72,7 @@ private:
     void tag(const char *text, int x, int y, uint32_t foreground, uint32_t background);
     void fill(const lv_area_t &box, uint32_t color);
     void line(int x1, int y1, int x2, int y2, uint32_t color, uint8_t opacity = 255, bool dashed = false, unsigned width = 1);
-    void cursorLine(CursorLine name, const char *label, int x1, int y1, int x2, int y2, int tagX, int tagY, uint32_t color);
+    void cursorLine(CursorLine name, const char *label, int x1, int y1, int x2, int y2, int tagX, int tagY);
     void triangle(Point a, Point b, Point c, uint32_t color);
     void zeroTag(unsigned channel, int zero, int centre, int bottom);
     void limitBadge(int y, int limit, int h, uint32_t color); // TriggerMark::limit beside the marker at y.

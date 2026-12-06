@@ -110,6 +110,20 @@ void elements(const ResultSet &set, const DecodeEvent &e, Writer &w) {
 // An ISO CAN FD frame's mark before its data: FD (no BRS) / FB (BRS), 'e' when ESI is recessive.
 const char *fdMark(const CanFdView &v) { return v.brs ? (v.esi ? "FBe" : "FB") : (v.esi ? "FDe" : "FD"); }
 void canId(const CanFdView &v, char *id, unsigned idSize) { std::snprintf(id, idSize, v.extended ? "%08X" : "%03X", unsigned(v.id)); }
+// An Extended DShot Telemetry reply's label: the type and its value. Voltage is in 0.25 V steps and the
+// nano printf has no %f, so it is shown as whole.hundredths. The caller has already checked extended().
+void dshotEdtLabel(const DecodeEvent &e, char *out, unsigned cap) {
+    const unsigned val = DshotDecoder::edtValue(e);
+    switch (DshotDecoder::edtType(e)) {
+    case DshotDecoder::EdtTemperature: std::snprintf(out, cap, "%u C", val); return;
+    case DshotDecoder::EdtVoltage: { const unsigned q = val * 25u; std::snprintf(out, cap, "%u.%02u V", q / 100u, q % 100u); return; }
+    case DshotDecoder::EdtCurrent: std::snprintf(out, cap, "%u A", val); return;
+    case DshotDecoder::EdtDebug1: std::snprintf(out, cap, "dbg1 %02X", val); return;
+    case DshotDecoder::EdtDebug2: std::snprintf(out, cap, "dbg2 %02X", val); return;
+    case DshotDecoder::EdtStress: std::snprintf(out, cap, "stress %u", val); return;
+    default: std::snprintf(out, cap, "status %02X", val); return; // EdtStatus (0xE).
+    }
+}
 // ID and DATA of event `index`, by its protocol and kind. CAN frames are read through CanFdView (the one
 // reader of Classical and FD frames the table, Detail and the CSV share); one it refuses shows "bad".
 void describe(const ResultSet &set, unsigned index, char *id, unsigned idSize, char *data, unsigned dataWidth) {
@@ -166,9 +180,19 @@ void describe(const ResultSet &set, unsigned index, char *id, unsigned idSize, c
         if (DshotDecoder::telemetry(e)) w.add(" TLM");
         return;
     }
-    case DshotTelemetry: { // The decoded eRPM (or a stopped / undecodable reply).
+    case DshotTelemetry: { // The decoded eRPM, an EDT quantity, or a stopped / undecodable reply.
         if (e.flags & CheckFailed) { w.add("bad reply"); return; }
         if (DshotDecoder::stopped(e)) { std::snprintf(id, idSize, "0"); w.add("stopped"); return; }
+        if (DshotDecoder::extended(e)) { // Extended DShot Telemetry: temperature / voltage / current / ...
+            char lbl[20];
+            dshotEdtLabel(e, lbl, sizeof lbl);
+            if (DshotDecoder::edtType(e) == DshotDecoder::EdtVoltage) {
+                const unsigned q = DshotDecoder::edtValue(e) * 25u;
+                std::snprintf(id, idSize, "%u.%02u", q / 100u, q % 100u);
+            } else std::snprintf(id, idSize, "%u", DshotDecoder::edtValue(e));
+            w.add("%s", lbl);
+            return;
+        }
         const uint32_t p = DshotDecoder::periodMicros(e);
         const unsigned long erpm = p ? 60000000UL / p : 0;
         std::snprintf(id, idSize, "%lu", erpm);
@@ -450,19 +474,26 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
         }
         case 15: {
             if (e.kind == DshotFragment) { w.add("incomplete frame (fewer than 16 bits)"); return; }
-            if (e.kind == DshotTelemetry) { // Bidirectional eRPM reply.
+            if (e.kind == DshotTelemetry) { // Bidirectional reply: eRPM, an EDT quantity, or undecodable.
                 if (e.flags & CheckFailed) { w.add("reply not decoded  SIG CH%u", set.channel + 1u); return; }
                 if (DshotDecoder::stopped(e)) { w.add("motor stopped  SIG CH%u", set.channel + 1u); return; }
+                if (DshotDecoder::extended(e)) {
+                    char lbl[20];
+                    dshotEdtLabel(e, lbl, sizeof lbl);
+                    w.add("EDT %s  SIG CH%u", lbl, set.channel + 1u);
+                    return;
+                }
                 const uint32_t p = DshotDecoder::periodMicros(e);
                 w.add("eRPM %lu  period %lu us  SIG CH%u", p ? 60000000UL / p : 0UL,
                       static_cast<unsigned long>(p), set.channel + 1u);
                 return;
             }
-            char r[24] = "?";
-            if (set.samplesPerSecond.valid() && DshotDecoder::period(e))
-                TableText::quantity(set.samplesPerSecond.value() / double(DshotDecoder::period(e)), "bit/s", r, sizeof r);
-            w.add("CRC %s  %s%s  %sSIG CH%u", (e.flags & CheckFailed) ? "bad" : "ok", r,
-                  DshotDecoder::telemetry(e) ? " TLM req" : "", s.uart.inverted ? "bidir " : "", set.channel + 1u);
+            const unsigned thr = DshotDecoder::throttle(e); // A command frame: the throttle (or disarm/command).
+            if (thr == 0) w.add("disarm");
+            else if (thr < 48) w.add("cmd %u", thr);
+            else w.add("throttle %u (%u%%)", thr, (thr - 48) * 100u / 1999u);
+            if (DshotDecoder::telemetry(e)) w.add(" TLM req");
+            w.add("  SIG CH%u", set.channel + 1u);
             return;
         }
         default: return;
@@ -540,6 +571,14 @@ void protocolLine(const ResultSet &set, unsigned index, const Settings &s, unsig
         w.add("CRC %s  420000 8N1%s RX CH%u", (e.flags & CheckFailed) ? "bad" : (e.flags & NotChecked) ? "n/c" : "ok",
               s.uart.inverted ? " inv" : "", set.channel + 1u);
         return;
+    case 15: { // Second DShot line: a command frame's CRC verdict and detected bit rate.
+        if (e.kind != DshotFrame) return;
+        char r[24] = "?";
+        if (set.samplesPerSecond.valid() && DshotDecoder::period(e))
+            TableText::quantity(set.samplesPerSecond.value() / double(DshotDecoder::period(e)), "bit/s", r, sizeof r);
+        w.add("CRC %s  %s%s", (e.flags & CheckFailed) ? "bad" : "ok", r, s.uart.inverted ? "  bidir" : "");
+        return;
+    }
     default: return;
     }
 }
@@ -746,7 +785,9 @@ bool TableText::detail(const ResultSet &set, unsigned index, const Settings &s, 
     const unsigned first = 6 + own + levels; // The first data line.
     // Then every element: HEX, eight a line with their ASCII (bytes), six a line (16-bit words).
     if (!payload(e)) {
-        if (line != first) return false;
+        // DShot frames and replies carry no raw-byte payload; their values are in the lines above, so a
+        // "no data" row would be misleading rather than informative.
+        if (line != first || protocolOf(e.kind) == 15) return false;
         w.add("no data");
         return true;
     }

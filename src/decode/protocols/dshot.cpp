@@ -62,9 +62,34 @@ void DshotDecoder::edge(uint32_t index, int level, ResultSet &result) {
             }
         }
         return;
-    case State::ReplyCollect:
-        if (index - replyEdges_[replyCount_ - 1] > cmdPeriod_ * 3u) { // The reply ended; this begins a command.
-            decodeReply(result);
+    case State::ReplyCollect: {
+        // End the current run when the line has stayed level far longer than one reply cell. The reply cell
+        // is not the command bit: some ESCs reply slower than the command (cell > cmdPeriod), so a bound
+        // tied only to cmdPeriod truncates a legitimate multi-cell GCR run (its runs are at most three
+        // cells) and the burst is lost as a fragment. Once two edges are in, bound the run at four times the
+        // reply's own smallest gap; before that, and never tighter than the earlier command-based bound, use
+        // a generous command-based fallback that spans a slow opening run.
+        uint32_t limit = cmdPeriod_ * 6u;
+        if (replyCount_ >= 2) {
+            uint32_t minGap = 0xFFFFFFFFu;
+            for (unsigned i = 1; i < replyCount_; ++i) {
+                const uint32_t g = replyEdges_[i] - replyEdges_[i - 1];
+                if (g < minGap) minGap = g;
+            }
+            limit = minGap * 4u;
+            if (limit < cmdPeriod_ * 3u) limit = cmdPeriod_ * 3u;
+        }
+        if (index - replyEdges_[replyCount_ - 1] > limit) { // The run ended.
+            // Too few edges to be a GCR reply: this run was a lead-in low or a glitch, not the burst. The
+            // real reply can still arrive within the window (the ESC may hold the line a few cells before
+            // the GCR data). Resume waiting rather than failing here and letting the burst fall through to
+            // the command parser as a fragment.
+            if (replyCount_ < MinReplyEdges && index - cmdEnd_ <= cmdPeriod_ * 40u) {
+                if (level) { replyEdges_[0] = index; replyCount_ = 1; replyOverflow_ = false; } // Restart on the rising edge.
+                else state_ = State::ReplyWait;                                                 // Wait for the next rising edge.
+                return;
+            }
+            decodeReply(result); // This begins a command.
             state_ = State::Hunt;
             command(index, level, result);
         } else if (replyCount_ < MaxReplyEdges) {
@@ -73,6 +98,7 @@ void DshotDecoder::edge(uint32_t index, int level, ResultSet &result) {
             replyOverflow_ = true;
         }
         return;
+    }
     }
 }
 void DshotDecoder::command(uint32_t index, int level, ResultSet &result) {
@@ -210,14 +236,16 @@ bool DshotDecoder::tryReply(uint64_t periodQ16, unsigned &v12Out, uint32_t &peri
     uint64_t residual = 0;
     if (!verifyReply(v12, origin, periodQ16, &residual)) return false;
     v12Out = v12;
-    periodOut = v12 == 0x0FFFu ? 0u : (uint32_t(v12 & 0x1FFu) << (v12 >> 9)); // 0x0FFF: motor stopped.
+    // An eRPM period only for a real eRPM value; 0x0FFF is "stopped" and EDT frames carry no period.
+    const bool edt = (v12 & 0x100u) == 0u && (v12 & 0xE00u) != 0u;
+    periodOut = (v12 == 0x0FFFu || edt) ? 0u : (uint32_t(v12 & 0x1FFu) << (v12 >> 9));
     residualOut = residual;
     return true;
 }
 void DshotDecoder::decodeReply(ResultSet &result) {
     const uint32_t first = replyCount_ ? replyEdges_[0] : cmdEnd_;
     const uint32_t last = replyCount_ ? replyEdges_[replyCount_ - 1] : cmdEnd_;
-    if (replyCount_ >= 4 && !replyOverflow_) {
+    if (replyCount_ >= MinReplyEdges && !replyOverflow_) {
         uint64_t cands[6]; // Candidate bit periods in Q16 samples (16 fractional bits).
         unsigned nc = 0;
         uint32_t minGap = 0xFFFFFFFFu;

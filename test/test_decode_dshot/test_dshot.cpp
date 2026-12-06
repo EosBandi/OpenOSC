@@ -6,6 +6,7 @@
 #include "openosc/decode/table_text.hpp"
 #include <unity.h>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 using namespace openosc;
@@ -81,6 +82,31 @@ const DecodeEvent *firstOf(uint8_t kind) {
     for (unsigned i = 0; i < result.count(); ++i)
         if (result.event(i).kind == kind) return &result.event(i);
     return nullptr;
+}
+int indexOf(uint8_t kind) {
+    for (unsigned i = 0; i < result.count(); ++i)
+        if (result.event(i).kind == kind) return int(i);
+    return -1;
+}
+// The table row of the first event of `kind` (which runs describe() -> the EDT/eRPM label) contains `needle`.
+void rowHas(uint8_t kind, const char *needle) {
+    const int idx = indexOf(kind);
+    TEST_ASSERT_TRUE(idx >= 0);
+    TableText::Unit u;
+    TableText::Line out;
+    TableText::row(result, unsigned(idx), u, false, out);
+    TEST_ASSERT_NOT_NULL(std::strstr(out, needle));
+}
+// Build one bidirectional command + reply at the given bit period and decode it; return the reply event.
+const DecodeEvent *decodeReply(unsigned v12, uint32_t T, const Rational &fs = Rational{8400000, 1}) {
+    Line line; line.invert = true; line.T = T;
+    line.idle();
+    line.frame(buildBidiFrame(1500, 1));
+    line.hold(0, 10 * T);
+    line.reply(v12, T * 4.0 / 5.0);
+    line.idle(8 * T);
+    decode(line, /*bidi=*/true, fs);
+    return firstOf(DshotTelemetry);
 }
 } // namespace
 
@@ -169,8 +195,8 @@ void test_bidir_command() { // Inverted line + inverted CRC: the throttle still 
 }
 
 void test_bidir_erpm_reply() {
-    const unsigned v12 = (3u << 9) | 0x0C4u; // exponent 3, mantissa 0xC4: period = 0xC4 << 3.
-    const uint32_t expectedPeriod = uint32_t(0x0C4u) << 3;
+    const unsigned v12 = (3u << 9) | 0x1C4u; // exponent 3, mantissa 0x1C4 (normalized, bit 8 set): period = 0x1C4 << 3.
+    const uint32_t expectedPeriod = uint32_t(0x1C4u) << 3;
     Line line; line.invert = true; line.T = 20;
     line.idle();
     line.frame(buildBidiFrame(1500, 1)); // Command.
@@ -184,6 +210,7 @@ void test_bidir_erpm_reply() {
     const DecodeEvent *tel = firstOf(DshotTelemetry);
     TEST_ASSERT_NOT_NULL(tel);
     TEST_ASSERT_FALSE(tel->flags & CheckFailed);
+    TEST_ASSERT_FALSE(DshotDecoder::extended(*tel)); // A real eRPM value, not mistaken for EDT.
     TEST_ASSERT_EQUAL_UINT(v12, DshotDecoder::value12(*tel));
     TEST_ASSERT_EQUAL_UINT32(expectedPeriod, DshotDecoder::periodMicros(*tel));
 }
@@ -207,8 +234,8 @@ void test_bidir_stopped() {
 // period must stay fractional through sampling and edge verification, or the sample points drift out of
 // their cells across the 21 cells and the clean reply is wrongly rejected.
 void test_bidir_reply_fractional() {
-    const unsigned v12 = (2u << 9) | 0x055u; // exponent 2, mantissa 0x055: period = 0x055 << 2.
-    const uint32_t expectedPeriod = uint32_t(0x055u) << 2;
+    const unsigned v12 = (2u << 9) | 0x155u; // exponent 2, mantissa 0x155 (normalized, bit 8 set): period = 0x155 << 2.
+    const uint32_t expectedPeriod = uint32_t(0x155u) << 2;
     Line line; line.invert = true; line.T = 18; // Reply bit = 18*4/5 = 14.4 samples: not a whole number.
     line.idle();
     line.frame(buildBidiFrame(1200, 0));
@@ -242,6 +269,99 @@ void test_bidir_reply_best_fit() {
     TEST_ASSERT_EQUAL_UINT32(109, DshotDecoder::periodMicros(*tel));
 }
 
+// Extended DShot Telemetry (EDT): the reply carries a quantity (temperature, voltage, current, ...) in
+// place of an eRPM period, sharing the same GCR/CRC envelope. Built here at T=83 (DShot600 near 50 MS/s),
+// so the reply cell is 66.4 samples -- fractional, as it is on real hardware. Each must decode cleanly
+// (no CheckFailed), be recognized as extended, carry no eRPM period, and render its type and value.
+void test_bidir_edt_temperature() {
+    const DecodeEvent *tel = decodeReply(0x219u, 83); // type 0x2 temperature, value 0x19 = 25 C.
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed);
+    TEST_ASSERT_TRUE(DshotDecoder::extended(*tel));
+    TEST_ASSERT_EQUAL_UINT(DshotDecoder::EdtTemperature, DshotDecoder::edtType(*tel));
+    TEST_ASSERT_EQUAL_UINT(25, DshotDecoder::edtValue(*tel));
+    TEST_ASSERT_EQUAL_UINT32(0, DshotDecoder::periodMicros(*tel)); // Not an eRPM period.
+    TEST_ASSERT_EQUAL_STRING("ok", TableText::code(*tel));         // Not an error row.
+    rowHas(DshotTelemetry, "25 C");
+}
+
+void test_bidir_edt_voltage() {
+    const DecodeEvent *tel = decodeReply(0x430u, 83); // type 0x4 voltage, value 0x30 = 48 -> 12.00 V.
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed);
+    TEST_ASSERT_TRUE(DshotDecoder::extended(*tel));
+    TEST_ASSERT_EQUAL_UINT(DshotDecoder::EdtVoltage, DshotDecoder::edtType(*tel));
+    TEST_ASSERT_EQUAL_UINT(48, DshotDecoder::edtValue(*tel));
+    rowHas(DshotTelemetry, "12.00 V"); // 48 * 0.25 V, shown without %f.
+}
+
+void test_bidir_edt_current() {
+    const DecodeEvent *tel = decodeReply(0x612u, 83); // type 0x6 current, value 0x12 = 18 A.
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed);
+    TEST_ASSERT_TRUE(DshotDecoder::extended(*tel));
+    TEST_ASSERT_EQUAL_UINT(DshotDecoder::EdtCurrent, DshotDecoder::edtType(*tel));
+    TEST_ASSERT_EQUAL_UINT(18, DshotDecoder::edtValue(*tel));
+    rowHas(DshotTelemetry, "18 A");
+}
+
+// A high-exponent eRPM value still sets bit 8 (a normalized eRPM always does unless the exponent is zero),
+// so it stays an eRPM frame and is never read as EDT, whatever its large top nibble.
+void test_bidir_erpm_high_exponent_not_edt() {
+    const unsigned v12 = (6u << 9) | 0x1A0u; // 0xDA0: exponent 6, mantissa 0x1A0 (bit 8 set) -> eRPM.
+    const DecodeEvent *tel = decodeReply(v12, 40);
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed);
+    TEST_ASSERT_FALSE(DshotDecoder::extended(*tel));
+    TEST_ASSERT_EQUAL_UINT32(uint32_t(0x1A0u) << 6, DshotDecoder::periodMicros(*tel));
+}
+
+// A real ESC capture showed the reply preceded by a wide low "lead-in" (several cells) before the GCR
+// data. The reply opens on the lead-in edge, the collection times out during the lead-in with one edge,
+// and the GCR burst then falls through to the command parser as a fragment. The decoder must discard the
+// too-short lead-in run and keep waiting within the reply window so the real reply is decoded.
+void test_bidir_reply_leadin() {
+    const unsigned v12 = (2u << 9) | 0x155u; // normalized eRPM: period 0x155 << 2.
+    const uint32_t expectedPeriod = uint32_t(0x155u) << 2;
+    Line line; line.invert = true; line.T = 40;
+    line.idle();
+    line.frame(buildBidiFrame(0, 1)); // Disarm + telemetry request.
+    line.hold(0, 10 * line.T);        // Idle-high plateau before the reply.
+    line.hold(1, 6 * line.T);         // Wide low lead-in (6 cells, > the cmdPeriod*3 reply-gap timeout).
+    line.hold(0, line.T / 2);         // Brief return before the GCR burst.
+    line.reply(v12, line.T * 4.0 / 5.0);
+    line.idle(8 * line.T);
+    decode(line, /*bidi=*/true);
+    const DecodeEvent *tel = firstOf(DshotTelemetry);
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed); // The lead-in no longer defeats the reply.
+    TEST_ASSERT_EQUAL_UINT(v12, DshotDecoder::value12(*tel));
+    TEST_ASSERT_EQUAL_UINT32(expectedPeriod, DshotDecoder::periodMicros(*tel));
+    TEST_ASSERT_NULL(firstOf(DshotFragment)); // The GCR burst is the reply, not a command fragment.
+}
+
+// A real ZT706S capture (CAP00002) showed an ESC that replies slower than it is commanded: a DShot600
+// command (bit ~1.68 us) answered by a reply whose GCR cell is ~2.57 us. Its legitimate two- and
+// three-cell runs then exceed the old cmdPeriod*3 collect timeout, so the burst was truncated into a
+// fragment and the valid reply read as CheckFailed. The reply cell is now bounded from its own edges.
+void test_bidir_reply_slow_cell() {
+    const unsigned v12 = (2u << 9) | 0x155u; // normalized eRPM: period 0x155 << 2.
+    const uint32_t expectedPeriod = uint32_t(0x155u) << 2;
+    Line line; line.invert = true; line.T = 40;
+    line.idle();
+    line.frame(buildBidiFrame(0, 1));         // Disarm + telemetry request.
+    line.hold(0, 10 * line.T);                // Idle-high gap before the reply.
+    line.reply(v12, line.T * 1.6);            // Reply cell 1.6x the command bit: two-cell runs exceed cmdPeriod*3.
+    line.idle(8 * line.T);
+    decode(line, /*bidi=*/true);
+    const DecodeEvent *tel = firstOf(DshotTelemetry);
+    TEST_ASSERT_NOT_NULL(tel);
+    TEST_ASSERT_FALSE(tel->flags & CheckFailed); // A reply slower than the command still decodes.
+    TEST_ASSERT_EQUAL_UINT(v12, DshotDecoder::value12(*tel));
+    TEST_ASSERT_EQUAL_UINT32(expectedPeriod, DshotDecoder::periodMicros(*tel));
+    TEST_ASSERT_NULL(firstOf(DshotFragment));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_crc_vector);
@@ -256,5 +376,11 @@ int main(int, char **) {
     RUN_TEST(test_bidir_stopped);
     RUN_TEST(test_bidir_reply_fractional);
     RUN_TEST(test_bidir_reply_best_fit);
+    RUN_TEST(test_bidir_edt_temperature);
+    RUN_TEST(test_bidir_edt_voltage);
+    RUN_TEST(test_bidir_edt_current);
+    RUN_TEST(test_bidir_erpm_high_exponent_not_edt);
+    RUN_TEST(test_bidir_reply_leadin);
+    RUN_TEST(test_bidir_reply_slow_cell);
     return UNITY_END();
 }
